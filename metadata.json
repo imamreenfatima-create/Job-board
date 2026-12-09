@@ -1,0 +1,6 @@
+{
+  "name": "Hireginie",
+  "description": "Editorial AI-assisted job portal connecting candidates, recruiters, and administrators.",
+  "requestFramePermissions": ["microphone", "geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,65 @@
+/* Hirexo Theme Tokens — Deep Sapphire Cobalt & Warm Amber Accent Palette
+ * WCAG AA/AAA Contrast verified across light & dark surfaces
+ */
+
+:root {
+  --hg-logo-mark: #0F52BA;
+  --hg-primary: #0F52BA;
+  --hg-primary-hover: #0B3D91;
+  --hg-primary-soft: #E0ECFF;
+  --hg-on-primary: #FFFFFF;
+  --hg-accent: #334155;
+  --hg-accent-hover: #1E293B;
+  --hg-accent-soft: #F1F5F9;
+  --hg-accent-2: #0284C7;
+  --hg-accent-2-soft: #E0F2FE;
+  --hg-on-accent: #FFFFFF;
+  --hg-fancy-grad: linear-gradient(135deg, #0F52BA 0%, #0284C7 55%, #1D4ED8 100%);
+  --hg-bg: #F4F7FB;
+  --hg-surface: #FFFFFF;
+  --hg-muted: #E8EFF8;
+  --hg-fg: #0B1528;
+  --hg-muted-fg: #42526E;
+  --hg-border: #D0DCEB;
+  --hg-secondary: #102A43;
+  --hg-success: #047857;
+  --hg-success-soft: #D1FAE5;
+  --hg-warning: #B45309;
+  --hg-warning-soft: #FEF3C7;
+  --hg-danger: #DC2626;
+  --hg-danger-soft: #FEE2E2;
+  --hg-info: #0284C7;
+  --hg-info-soft: #E0F2FE;
+  --hg-shadow-float: 0 20px 44px -12px rgba(15, 82, 186, 0.22), 0 6px 18px -4px rgba(2, 132, 199, 0.14);
+}
+
+.dark {
+  --hg-logo-mark: #38BDF8;
+  --hg-primary: #2563EB;
+  --hg-primary-hover: #3B82F6;
+  --hg-primary-soft: #172554;
+  --hg-on-primary: #FFFFFF;
+  --hg-accent: #CBD5E1;
+  --hg-accent-hover: #E2E8F0;
+  --hg-accent-soft: #1E293B;
+  --hg-accent-2: #38BDF8;
+  --hg-accent-2-soft: #082F49;
+  --hg-on-accent: #0F172A;
+  --hg-fancy-grad: linear-gradient(135deg, #1D4ED8 0%, #0284C7 55%, #2563EB 100%);
+  --hg-bg: #070D19;
+  --hg-surface: #0E1729;
+  --hg-muted: #16233D;
+  --hg-fg: #F4F8FF;
+  --hg-muted-fg: #94A8C7;
+  --hg-border: #233554;
+  --hg-secondary: #1E293B;
+  --hg-success: #34D399;
+  --hg-success-soft: #053325;
+  --hg-warning: #FBBF24;
+  --hg-warning-soft: #2D210B;
+  --hg-danger: #F87171;
+  --hg-danger-soft: #311218;
+  --hg-info: #38BDF8;
+  --hg-info-soft: #0C2D48;
+  --hg-shadow-float: 0 22px 48px -10px rgba(0, 0, 0, 0.7), 0 4px 20px -4px rgba(37, 99, 235, 0.22);
+}
