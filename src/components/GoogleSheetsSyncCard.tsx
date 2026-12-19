@@ -90,7 +90,7 @@ export function GoogleSheetsSyncCard() {
     try {
       const created = await runWithSheetsToken((token) =>
         connectGoogleSheetBackend(token, {
-          title: 'Hirexo Backend Database',
+          title: 'Hireginie Job Board Database',
         })
       );
       setConnection(created);
@@ -321,7 +321,7 @@ export function GoogleSheetsSyncCard() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="rounded-[8px] border border-[var(--hg-border)] bg-[var(--hg-bg)] p-4 flex flex-col justify-between gap-3">
               <div>
-                <p className="text-sm font-semibold">1. Create a New Hirexo Google Sheet</p>
+                <p className="text-sm font-semibold">1. Create a New Hireginie Google Sheet</p>
                 <p className="text-xs text-[var(--hg-muted-fg)] mt-1">
                   Automatically creates a spreadsheet in your Google account with tabs for Jobs, Candidates, Applications, Interviews, Feedback, and Messages.
                 </p>
@@ -333,7 +333,7 @@ export function GoogleSheetsSyncCard() {
                 className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-[6px] fancy-gradient-btn text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
                 <Plus className="w-3.5 h-3.5" />
-                {busy ? 'Creating...' : 'Create Hirexo Google Sheet'}
+                {busy ? 'Creating...' : 'Create Hireginie Google Sheet'}
               </button>
             </div>
 
@@ -470,10 +470,10 @@ export function GoogleSheetsSyncCard() {
               {confirmAction === 'push'
                 ? `This will clear and overwrite the Jobs, Candidates (including Laid-Off MNC & LWD fields), Applications, Interviews, Feedback, and Messages tabs in "${
                     connection?.title || 'your Google Sheet'
-                  }" with the latest data from Hirexo.`
+                  }" with the latest data from Hireginie Job Board.`
                 : `This will read Job status/openings, Candidate notice period / laid-off LWD updates, and Application stage/notes rows from "${
                     connection?.title || 'your Google Sheet'
-                  }" and update matching records in Hirexo.`}
+                  }" and update matching records in Hireginie Job Board.`}
             </p>
 
             <div className="flex justify-end gap-2 pt-2 border-t border-[var(--hg-border)]">

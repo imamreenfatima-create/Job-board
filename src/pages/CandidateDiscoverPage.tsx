@@ -4,12 +4,14 @@ import {
   AlertTriangle,
   ArrowRight,
   Bookmark,
+  Briefcase,
   CalendarClock,
   CheckCircle2,
   MapPin,
   ScanLine,
   Search,
   Upload,
+  Zap,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -38,18 +40,30 @@ export function CandidateDiscoverPage({
   const [workMode, setWorkMode] = useState('All');
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const [isLaidOff, setIsLaidOff] = useState(profile?.isLaidOff ?? true);
+  const [availabilityMode, setAvailabilityMode] = useState<'none' | 'immediate' | 'mnc'>(() => {
+    if (profile?.isLaidOff && (profile?.previousMnc || profile?.lastWorkingDay)) return 'mnc';
+    if (profile?.availabilityConfirmedAt && !profile?.isLaidOff && profile?.noticePeriodDays === 0) {
+      return 'immediate';
+    }
+    return 'none';
+  });
   const [previousMnc, setPreviousMnc] = useState(profile?.previousMnc || '');
-  const [noticeDays, setNoticeDays] = useState(profile?.noticePeriodDays ?? 0);
+  const [noticeDays, setNoticeDays] = useState<number>(
+    profile?.noticePeriodDays && profile.noticePeriodDays > 0 ? profile.noticePeriodDays : 30
+  );
   const [lastWorkingDay, setLastWorkingDay] = useState(profile?.lastWorkingDay || '');
   const [confirmingAvail, setConfirmingAvail] = useState(false);
 
   useEffect(() => {
     if (profile) {
-      setIsLaidOff(profile.isLaidOff ?? true);
       setPreviousMnc(profile.previousMnc || '');
-      setNoticeDays(profile.noticePeriodDays ?? 0);
+      setNoticeDays(profile.noticePeriodDays && profile.noticePeriodDays > 0 ? profile.noticePeriodDays : 30);
       setLastWorkingDay(profile.lastWorkingDay || '');
+      if (profile.isLaidOff && (profile.previousMnc || profile.lastWorkingDay)) {
+        setAvailabilityMode('mnc');
+      } else if (profile.availabilityConfirmedAt && !profile.isLaidOff && profile.noticePeriodDays === 0) {
+        setAvailabilityMode('immediate');
+      }
     }
   }, [profile]);
 
@@ -172,7 +186,7 @@ export function CandidateDiscoverPage({
   return (
     <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-7 space-y-6">
       {/* Greeting, Auto Resume Scanner & Completeness */}
-      <div className="relative overflow-hidden rounded-[12px] fancy-card-glow p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+      <div className="relative overflow-hidden rounded-[16px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5 shadow-sm">
         {scanning && <div className="ai-scan-beam" aria-hidden="true" />}
 
         <div className="space-y-3 flex-1">
@@ -181,8 +195,7 @@ export function CandidateDiscoverPage({
               Welcome, <span className="fancy-text-gradient">{user?.name?.split(' ')[0]}</span>
             </h1>
             <p className="text-xs text-[var(--hg-muted-fg)] mt-0.5">
-              Fast-track roles for laid-off MNC talent — keep your Notice Period &amp; Last Working
-              Day updated weekly for priority recruiter outreach.
+              Jobs matched to your skills and commute distance.
             </p>
           </div>
 
@@ -225,9 +238,10 @@ export function CandidateDiscoverPage({
             <button
               type="button"
               onClick={() => onNavigate('nearby')}
-              className="px-3 py-2 rounded-[5px] border border-[var(--hg-border)] bg-[var(--hg-bg)] text-xs font-semibold hover:border-[var(--hg-accent)] cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[8px] soft-slate-btn text-xs font-semibold cursor-pointer whitespace-nowrap"
             >
-              Commute Map
+              <MapPin className="w-3.5 h-3.5" />
+              <span>Neighborhood Map</span>
             </button>
           </div>
         </div>
@@ -248,30 +262,76 @@ export function CandidateDiscoverPage({
         </div>
       </div>
 
-      {/* Weekly Notice Period & Last Working Day Check-In */}
+      {/* Click-based Availability Selection: Immediate Joiner removes prompt; MNC Talent requires Company, Notice Period & LWD */}
       {(() => {
         const freshness = getAvailabilityFreshness(profile);
         const daysAgo = freshness.daysSinceUpdate;
-        const needsWeeklyConfirm = freshness.isDue;
+        const isConfirmedImmediate =
+          !freshness.isDue &&
+          availabilityMode === 'immediate' &&
+          !profile?.isLaidOff &&
+          (profile?.noticePeriodDays ?? 0) === 0;
 
-        const handleConfirmAvailability = async (e: React.FormEvent) => {
-          e.preventDefault();
+        // When user has clicked Immediate Joiner and it's confirmed, remove the Availability Confirm card completely.
+        if (isConfirmedImmediate) {
+          return null;
+        }
+
+        const handleImmediateJoinerClick = async () => {
           setConfirmingAvail(true);
           try {
             const res = await callRpc<{ profile: CandidateProfile }>(
               'profile.confirmAvailability',
               {
-                isLaidOff,
-                previousMnc: previousMnc.trim(),
-                noticePeriodDays: noticeDays,
-                servingNotice: noticeDays > 0,
-                lastWorkingDay,
+                isLaidOff: false,
+                previousMnc: '',
+                noticePeriodDays: 0,
+                servingNotice: false,
+                lastWorkingDay: '',
               }
             );
             if (user?.id) clearSnooze(user.id);
+            setAvailabilityMode('immediate');
             setProfile(res.profile);
             pushToast({
-              title: 'Weekly Notice Period & Last Working Day confirmed!',
+              title: 'Marked as Immediate Joiner',
+              description: 'Your availability is updated for nearby recruiters.',
+              variant: 'success',
+            });
+          } catch (err: any) {
+            pushToast({ title: err.message || 'Could not update availability', variant: 'error' });
+          } finally {
+            setConfirmingAvail(false);
+          }
+        };
+
+        const handleConfirmMncTalent = async (e: React.FormEvent) => {
+          e.preventDefault();
+          if (!previousMnc.trim()) {
+            pushToast({ title: 'Please enter your company name.', variant: 'error' });
+            return;
+          }
+          if (!lastWorkingDay.trim()) {
+            pushToast({ title: 'Please select your last working day.', variant: 'error' });
+            return;
+          }
+          setConfirmingAvail(true);
+          try {
+            const res = await callRpc<{ profile: CandidateProfile }>(
+              'profile.confirmAvailability',
+              {
+                isLaidOff: true,
+                previousMnc: previousMnc.trim(),
+                noticePeriodDays: noticeDays,
+                servingNotice: noticeDays > 0,
+                lastWorkingDay: lastWorkingDay.trim(),
+              }
+            );
+            if (user?.id) clearSnooze(user.id);
+            setAvailabilityMode('mnc');
+            setProfile(res.profile);
+            pushToast({
+              title: 'MNC Talent availability confirmed!',
               variant: 'success',
             });
           } catch (err: any) {
@@ -282,17 +342,16 @@ export function CandidateDiscoverPage({
         };
 
         return (
-          <form
-            onSubmit={handleConfirmAvailability}
-            className={`rounded-[12px] border p-5 space-y-4 ${
-              needsWeeklyConfirm
-                ? 'border-[var(--hg-warning)] bg-[var(--hg-warning-soft)]/50'
+          <div
+            className={`rounded-[14px] border p-5 space-y-4 transition-colors ${
+              freshness.isDue
+                ? 'border-[var(--hg-border)] bg-[var(--hg-surface)] shadow-xs'
                 : 'border-[var(--hg-border)] bg-[var(--hg-surface)]'
             }`}
           >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="flex items-start gap-2.5">
-                {needsWeeklyConfirm ? (
+                {freshness.isDue ? (
                   <AlertTriangle className="w-5 h-5 text-[var(--hg-warning)] mt-0.5 shrink-0" />
                 ) : (
                   <CheckCircle2 className="w-5 h-5 text-[var(--hg-success)] mt-0.5 shrink-0" />
@@ -300,105 +359,130 @@ export function CandidateDiscoverPage({
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="font-serif-display text-base sm:text-lg font-semibold text-[var(--hg-fg)]">
-                      {needsWeeklyConfirm
-                        ? 'Weekly Availability Update Required'
-                        : 'Weekly Availability Verified'}
+                      {freshness.isDue ? 'Choose Your Availability' : 'Availability Confirmed'}
                     </h2>
-                    {profile?.isLaidOff && (
-                      <span className="px-2 py-0.5 rounded-[4px] border border-[var(--hg-accent)]/40 bg-[var(--hg-accent-soft)] text-[11px] font-mono-tabular font-semibold text-[var(--hg-accent)]">
-                        {profile.previousMnc
-                          ? `Ex-${profile.previousMnc} · Laid-Off MNC`
-                          : 'Laid-Off MNC Talent'}
+                    {profile?.isLaidOff && profile?.previousMnc && (
+                      <span className="px-2 py-0.5 rounded-[4px] border border-[var(--hg-accent)]/35 bg-[var(--hg-accent-soft)] text-[11px] font-mono-tabular font-semibold text-[var(--hg-accent)]">
+                        {profile.previousMnc} · MNC Talent
                       </span>
                     )}
                   </div>
                   <p className="text-xs text-[var(--hg-muted-fg)] mt-0.5">
-                    {needsWeeklyConfirm
-                      ? 'You have not confirmed your Notice Period & Last Working Day in the last 7 days. Update below so recruiters can hire immediate joiners confidently.'
-                      : `Confirmed ${daysAgo === 0 ? 'today' : `${daysAgo} day(s) ago`}. Next automatic check-in prompt in ${freshness.daysUntilNextCheckIn} day(s) (${new Date(freshness.nextCheckInAt).toLocaleDateString()}).`}
+                    {availabilityMode === 'mnc'
+                      ? freshness.isDue
+                        ? 'Fill in your company name, notice period, and last working day below.'
+                        : `Confirmed ${daysAgo === 0 ? 'today' : `${daysAgo} day(s) ago`} · Next check-in in ${freshness.daysUntilNextCheckIn} day(s).`
+                      : 'Click Immediate Joiner to finish right away, or select MNC Talent to enter your notice details.'}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 text-xs font-mono-tabular text-[var(--hg-muted-fg)] shrink-0">
-                <CalendarClock className="w-4 h-4 text-[var(--hg-accent)]" />
-                <span>
-                  {noticeDays === 0 ? 'Immediate Joiner' : `${noticeDays}d Notice`}
-                  {lastWorkingDay ? ` · LWD ${lastWorkingDay}` : ''}
-                </span>
-              </div>
+              {availabilityMode === 'mnc' && lastWorkingDay && (
+                <div className="flex items-center gap-2 text-xs font-mono-tabular text-[var(--hg-muted-fg)] shrink-0">
+                  <CalendarClock className="w-4 h-4 text-[var(--hg-accent)]" />
+                  <span>
+                    {noticeDays === 0 ? 'Released' : `${noticeDays}d Notice`} · LWD {lastWorkingDay}
+                  </span>
+                </div>
+              )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end pt-1">
-              <div className="lg:col-span-3">
-                <label className="block text-[11px] font-semibold text-[var(--hg-muted-fg)] mb-1">
-                  Previous MNC / Employer
-                </label>
-                <input
-                  type="text"
-                  value={previousMnc}
-                  onChange={(e) => setPreviousMnc(e.target.value)}
-                  placeholder="e.g. Microsoft, Amazon, Stripe"
-                  className="w-full px-3 py-2 text-xs rounded-[5px] border border-[var(--hg-border)] bg-[var(--hg-bg)]"
-                />
-              </div>
+            {/* Two-option click selector */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                disabled={confirmingAvail}
+                onClick={handleImmediateJoinerClick}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[8px] soft-slate-btn text-xs font-semibold cursor-pointer whitespace-nowrap disabled:opacity-50"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                <span>{confirmingAvail && availabilityMode !== 'mnc' ? 'Saving...' : 'Immediate Joiner'}</span>
+              </button>
 
-              <div className="lg:col-span-3">
-                <label className="block text-[11px] font-semibold text-[var(--hg-muted-fg)] mb-1">
-                  Notice Period
-                </label>
-                <select
-                  value={noticeDays}
-                  onChange={(e) => setNoticeDays(Number(e.target.value))}
-                  className="w-full px-3 py-2 text-xs rounded-[5px] border border-[var(--hg-border)] bg-[var(--hg-bg)]"
-                >
-                  <option value={0}>Immediate Joiner (0 days)</option>
-                  <option value={15}>15 Days</option>
-                  <option value={30}>30 Days</option>
-                  <option value={45}>45 Days</option>
-                  <option value={60}>60 Days</option>
-                  <option value={90}>90 Days</option>
-                </select>
-              </div>
+              <button
+                type="button"
+                disabled={confirmingAvail}
+                onClick={() => setAvailabilityMode('mnc')}
+                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-[8px] text-xs font-semibold cursor-pointer whitespace-nowrap disabled:opacity-50 ${
+                  availabilityMode === 'mnc' ? 'fancy-gradient-btn' : 'soft-slate-btn'
+                }`}
+              >
+                <Briefcase className="w-3.5 h-3.5" />
+                <span>MNC Talent</span>
+              </button>
+            </div>
 
-              <div className="lg:col-span-3">
-                <label className="block text-[11px] font-semibold text-[var(--hg-muted-fg)] mb-1">
-                  Last Working Day (LWD)
-                </label>
-                <input
-                  type="date"
-                  value={lastWorkingDay}
-                  onChange={(e) => setLastWorkingDay(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-[5px] border border-[var(--hg-border)] bg-[var(--hg-bg)] font-mono-tabular"
-                />
-              </div>
-
-              <div className="lg:col-span-3 flex flex-col gap-1.5">
-                <label className="inline-flex items-center gap-1.5 text-[11px] font-medium cursor-pointer">
+            {/* Only shown when MNC Talent is clicked */}
+            {availabilityMode === 'mnc' && (
+              <form
+                onSubmit={handleConfirmMncTalent}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end pt-3 border-t border-[var(--hg-border)]"
+              >
+                <div className="lg:col-span-4">
+                  <label className="block text-[11px] font-semibold text-[var(--hg-muted-fg)] mb-1">
+                    Company Name <span className="text-[var(--hg-primary)]">*</span>
+                  </label>
                   <input
-                    type="checkbox"
-                    checked={isLaidOff}
-                    onChange={(e) => setIsLaidOff(e.target.checked)}
+                    type="text"
+                    required
+                    value={previousMnc}
+                    onChange={(e) => setPreviousMnc(e.target.value)}
+                    placeholder="e.g. Microsoft, Amazon, Stripe"
+                    className="w-full px-3 py-2 text-xs rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-bg)] text-[var(--hg-fg)]"
                   />
-                  Impacted by MNC layoff
-                </label>
-                <button
-                  type="submit"
-                  disabled={confirmingAvail}
-                  className="w-full px-4 py-2 rounded-[5px] bg-[var(--hg-primary)] text-[var(--hg-on-primary)] text-xs font-semibold hover:bg-[var(--hg-primary-hover)] disabled:opacity-50 cursor-pointer whitespace-nowrap"
-                >
-                  {confirmingAvail ? 'Confirming...' : 'Confirm Weekly Availability'}
-                </button>
-              </div>
-            </div>
-          </form>
+                </div>
+
+                <div className="lg:col-span-3">
+                  <label className="block text-[11px] font-semibold text-[var(--hg-muted-fg)] mb-1">
+                    Notice Period <span className="text-[var(--hg-primary)]">*</span>
+                  </label>
+                  <select
+                    required
+                    value={noticeDays}
+                    onChange={(e) => setNoticeDays(Number(e.target.value))}
+                    className="w-full px-3 py-2 text-xs rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-bg)] text-[var(--hg-fg)]"
+                  >
+                    <option value={0}>0 Days (Released)</option>
+                    <option value={15}>15 Days</option>
+                    <option value={30}>30 Days</option>
+                    <option value={45}>45 Days</option>
+                    <option value={60}>60 Days</option>
+                    <option value={90}>90 Days</option>
+                  </select>
+                </div>
+
+                <div className="lg:col-span-3">
+                  <label className="block text-[11px] font-semibold text-[var(--hg-muted-fg)] mb-1">
+                    Last Working Day <span className="text-[var(--hg-primary)]">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={lastWorkingDay}
+                    onChange={(e) => setLastWorkingDay(e.target.value)}
+                    className="w-full px-3 py-2 text-xs rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-bg)] text-[var(--hg-fg)] font-mono-tabular"
+                  />
+                </div>
+
+                <div className="lg:col-span-2">
+                  <button
+                    type="submit"
+                    disabled={confirmingAvail}
+                    className="w-full px-4 py-2 rounded-[8px] fancy-gradient-btn text-xs font-semibold disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                  >
+                    {confirmingAvail ? 'Saving...' : 'Save'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
         );
       })()}
 
       {/* Filter & Search Toolbar */}
       <SectionHeader
         index="01"
-        title="Live Roles"
+        title="Neighborhood Jobs"
         action={
           <div className="flex items-center gap-1 p-1 rounded-[4px] bg-[var(--hg-muted)]">
             {['All', 'Hybrid', 'On-site', 'Remote'].map((mode) => (
@@ -432,13 +516,13 @@ export function CandidateDiscoverPage({
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Role, skill, or city..."
+            placeholder="Role, skill, neighborhood, or city..."
             className="w-full pl-10 pr-4 py-2.5 text-sm rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-surface)]"
           />
         </div>
         <button
           type="submit"
-          className="px-5 py-2.5 rounded-[6px] bg-[var(--hg-primary)] text-[var(--hg-on-primary)] text-xs font-semibold hover:bg-[var(--hg-primary-hover)] cursor-pointer shrink-0"
+          className="px-5 py-2.5 rounded-[8px] fancy-gradient-btn text-xs font-semibold cursor-pointer shrink-0"
         >
           Search
         </button>
@@ -531,7 +615,7 @@ export function CandidateDiscoverPage({
                   </p>
                 </div>
 
-                <div className="border-t border-[var(--hg-border)] pt-3 flex items-center justify-between gap-3">
+                <div className="border-t border-[var(--hg-border)] pt-3 flex flex-wrap items-center justify-between gap-2.5">
                   <button
                     type="button"
                     onClick={() => handleToggleSave(job.id)}
@@ -543,13 +627,22 @@ export function CandidateDiscoverPage({
                     {job.isSaved ? 'Saved' : 'Save'}
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => onSelectJob(job)}
-                    className="px-4 py-1.5 rounded-[4px] bg-[var(--hg-primary)] text-[var(--hg-on-primary)] text-xs font-semibold hover:bg-[var(--hg-primary-hover)] cursor-pointer"
-                  >
-                    View Details
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onSelectJob(job)}
+                      className="px-3.5 py-2 rounded-[8px] soft-slate-btn text-xs font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      View Details
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSelectJob(job)}
+                      className="px-4 py-2 rounded-[8px] fancy-gradient-btn text-xs font-semibold cursor-pointer whitespace-nowrap"
+                    >
+                      Apply
+                    </button>
+                  </div>
                 </div>
               </motion.article>
             );

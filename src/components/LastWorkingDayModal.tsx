@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { CalendarClock, CheckCircle2, Clock, X } from 'lucide-react';
+import { Briefcase, CalendarClock, CheckCircle2, Clock, X, Zap } from 'lucide-react';
 import { callRpc } from '../lib/api';
 import { modalVariants } from '../lib/motion';
 import { useToast } from '../context/ToastContext';
@@ -43,17 +43,25 @@ export function LastWorkingDayModal({
 }: LastWorkingDayModalProps) {
   const { pushToast } = useToast();
   const [lastWorkingDay, setLastWorkingDay] = useState(profile?.lastWorkingDay || '');
-  const [noticePeriodDays, setNoticePeriodDays] = useState(profile?.noticePeriodDays ?? 0);
+  const [noticePeriodDays, setNoticePeriodDays] = useState(
+    profile?.noticePeriodDays && profile.noticePeriodDays > 0 ? profile.noticePeriodDays : 30
+  );
   const [previousMnc, setPreviousMnc] = useState(profile?.previousMnc || '');
-  const [isLaidOff, setIsLaidOff] = useState(profile?.isLaidOff ?? true);
+  const [mode, setMode] = useState<'none' | 'mnc'>(
+    profile?.isLaidOff && (profile?.previousMnc || profile?.lastWorkingDay) ? 'mnc' : 'none'
+  );
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (open && profile) {
       setLastWorkingDay(profile.lastWorkingDay || '');
-      setNoticePeriodDays(profile.noticePeriodDays ?? 0);
+      setNoticePeriodDays(
+        profile.noticePeriodDays && profile.noticePeriodDays > 0 ? profile.noticePeriodDays : 30
+      );
       setPreviousMnc(profile.previousMnc || '');
-      setIsLaidOff(profile.isLaidOff ?? true);
+      setMode(
+        profile.isLaidOff && (profile.previousMnc || profile.lastWorkingDay) ? 'mnc' : 'none'
+      );
     }
   }, [open, profile]);
 
@@ -79,15 +87,42 @@ export function LastWorkingDayModal({
     }
   };
 
-  const handleAlreadyReleased = () => {
-    if (!lastWorkingDay) {
-      setLastWorkingDay(todayIsoDate());
+  const handleImmediateJoiner = async () => {
+    setSubmitting(true);
+    try {
+      const res = await callRpc<{ profile: CandidateProfile }>('profile.confirmAvailability', {
+        lastWorkingDay: '',
+        noticePeriodDays: 0,
+        servingNotice: false,
+        previousMnc: '',
+        isLaidOff: false,
+      });
+      onConfirmed(res.profile);
+      pushToast({
+        title: 'Marked as Immediate Joiner',
+        description: 'Your immediate availability status has been saved for recruiters.',
+        variant: 'success',
+      });
+    } catch (err: any) {
+      pushToast({
+        title: err?.message || 'Could not save availability',
+        variant: 'error',
+      });
+    } finally {
+      setSubmitting(false);
     }
-    setNoticePeriodDays(0);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!previousMnc.trim()) {
+      pushToast({ title: 'Please enter your company name.', variant: 'error' });
+      return;
+    }
+    if (!lastWorkingDay.trim()) {
+      pushToast({ title: 'Please select your last working day.', variant: 'error' });
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await callRpc<{ profile: CandidateProfile }>('profile.confirmAvailability', {
@@ -95,18 +130,14 @@ export function LastWorkingDayModal({
         noticePeriodDays,
         servingNotice: noticePeriodDays > 0,
         previousMnc: previousMnc.trim(),
-        isLaidOff,
+        isLaidOff: true,
       });
       onConfirmed(res.profile);
       pushToast({
-        title: 'Last Working Day confirmed for the next 7 days',
-        description: res.profile.lastWorkingDay
-          ? `Recruiters now see LWD ${res.profile.lastWorkingDay} · ${
-              res.profile.noticePeriodDays === 0
-                ? 'Immediate Joiner'
-                : `${res.profile.noticePeriodDays}d notice`
-            }.`
-          : 'Your immediate availability status has been verified for recruiters.',
+        title: 'MNC Talent availability confirmed',
+        description: `Recruiters now see ${res.profile.previousMnc} · LWD ${res.profile.lastWorkingDay} · ${
+          res.profile.noticePeriodDays === 0 ? 'Released' : `${res.profile.noticePeriodDays}d notice`
+        }.`,
         variant: 'success',
       });
     } catch (err: any) {
@@ -160,7 +191,7 @@ export function LastWorkingDayModal({
                   Confirm Your Last Working Day
                 </h2>
                 <p className="text-xs text-[var(--hg-muted-fg)] leading-relaxed">
-                  Recruiters filter Hirexo for verified immediate joiners. Confirming your Last
+                  Recruiters filter Hireginie Job Board for verified immediate joiners. Confirming your Last
                   Working Day and Notice Period keeps your profile active and prioritized.
                 </p>
               </div>
@@ -192,131 +223,123 @@ export function LastWorkingDayModal({
               </span>
             </div>
 
-            {/* Form */}
+            {/* Body */}
             <form onSubmit={handleSubmit} className="p-6 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-[var(--hg-muted-fg)]">
-                  Quick status preset
-                </span>
-                <div className="flex items-center gap-2">
+              <div className="space-y-2.5">
+                <p className="text-xs font-semibold text-[var(--hg-muted-fg)]">
+                  Select your joining status
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    onClick={handleAlreadyReleased}
-                    className={`px-3 py-1.5 rounded-[5px] border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                      noticePeriodDays === 0
-                        ? 'border-[var(--hg-primary)] bg-[var(--hg-primary-soft)] text-[var(--hg-primary)]'
-                        : 'border-[var(--hg-border)] bg-[var(--hg-bg)] text-[var(--hg-muted-fg)] hover:text-[var(--hg-fg)]'
-                    }`}
+                    disabled={submitting}
+                    onClick={handleImmediateJoiner}
+                    className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-[8px] soft-slate-btn text-xs font-semibold cursor-pointer whitespace-nowrap disabled:opacity-50"
                   >
-                    Immediate Joiner (Released)
+                    <Zap className="w-3.5 h-3.5" />
+                    <span>{submitting && mode !== 'mnc' ? 'Saving...' : 'Immediate Joiner'}</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (noticePeriodDays === 0) setNoticePeriodDays(15);
-                    }}
-                    className={`px-3 py-1.5 rounded-[5px] border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                      noticePeriodDays > 0
-                        ? 'border-[var(--hg-primary)] bg-[var(--hg-primary-soft)] text-[var(--hg-primary)]'
-                        : 'border-[var(--hg-border)] bg-[var(--hg-bg)] text-[var(--hg-muted-fg)] hover:text-[var(--hg-fg)]'
+                    disabled={submitting}
+                    onClick={() => setMode('mnc')}
+                    className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-[8px] text-xs font-semibold cursor-pointer whitespace-nowrap disabled:opacity-50 ${
+                      mode === 'mnc' ? 'fancy-gradient-btn' : 'soft-slate-btn'
                     }`}
                   >
-                    Serving Notice
+                    <Briefcase className="w-3.5 h-3.5" />
+                    <span>MNC Talent</span>
                   </button>
                 </div>
+                <p className="text-[11px] text-[var(--hg-muted-fg)]">
+                  Clicking Immediate Joiner saves right away and closes this prompt. Select MNC Talent to enter your company, notice period, and last working day.
+                </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    htmlFor="lwd-modal-date"
-                    className="block text-xs font-semibold text-[var(--hg-fg)] mb-1.5"
-                  >
-                    Last Working Day (LWD)
-                  </label>
-                  <input
-                    id="lwd-modal-date"
-                    type="date"
-                    value={lastWorkingDay}
-                    onChange={(e) => handleLwdChange(e.target.value)}
-                    className="w-full px-3 py-2 text-sm rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-bg)] font-mono-tabular text-[var(--hg-fg)]"
-                  />
-                  <p className="text-[11px] text-[var(--hg-muted-fg)] mt-1">
-                    Leave blank or select a past date if you can start immediately.
-                  </p>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="lwd-modal-notice"
-                    className="block text-xs font-semibold text-[var(--hg-fg)] mb-1.5"
-                  >
-                    Notice Period
-                  </label>
-                  <select
-                    id="lwd-modal-notice"
-                    value={noticePeriodDays}
-                    onChange={(e) => setNoticePeriodDays(Number(e.target.value))}
-                    className="w-full px-3 py-2 text-sm rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-bg)] text-[var(--hg-fg)]"
-                  >
-                    <option value={0}>Immediate Joiner (0 days)</option>
-                    <option value={15}>15 Days</option>
-                    <option value={30}>30 Days</option>
-                    <option value={45}>45 Days</option>
-                    <option value={60}>60 Days</option>
-                    <option value={90}>90 Days</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
-                <div>
-                  <label
-                    htmlFor="lwd-modal-mnc"
-                    className="block text-xs font-semibold text-[var(--hg-fg)] mb-1.5"
-                  >
-                    Previous MNC / Employer
-                  </label>
-                  <input
-                    id="lwd-modal-mnc"
-                    type="text"
-                    value={previousMnc}
-                    onChange={(e) => setPreviousMnc(e.target.value)}
-                    placeholder="e.g. Microsoft, Stripe, Amazon"
-                    className="w-full px-3 py-2 text-sm rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-bg)] text-[var(--hg-fg)]"
-                  />
-                </div>
-
-                <div className="sm:pt-5">
-                  <label className="inline-flex items-center gap-2 text-xs font-medium text-[var(--hg-fg)] cursor-pointer">
+              {mode === 'mnc' && (
+                <div className="space-y-4 pt-3 border-t border-[var(--hg-border)]">
+                  <div>
+                    <label
+                      htmlFor="lwd-modal-mnc"
+                      className="block text-xs font-semibold text-[var(--hg-fg)] mb-1.5"
+                    >
+                      Company Name <span className="text-[var(--hg-primary)]">*</span>
+                    </label>
                     <input
-                      type="checkbox"
-                      checked={isLaidOff}
-                      onChange={(e) => setIsLaidOff(e.target.checked)}
+                      id="lwd-modal-mnc"
+                      type="text"
+                      required
+                      value={previousMnc}
+                      onChange={(e) => setPreviousMnc(e.target.value)}
+                      placeholder="e.g. Microsoft, Stripe, Amazon"
+                      className="w-full px-3 py-2 text-sm rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-bg)] text-[var(--hg-fg)]"
                     />
-                    <span>Impacted by an MNC layoff</span>
-                  </label>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label
+                        htmlFor="lwd-modal-notice"
+                        className="block text-xs font-semibold text-[var(--hg-fg)] mb-1.5"
+                      >
+                        Notice Period <span className="text-[var(--hg-primary)]">*</span>
+                      </label>
+                      <select
+                        id="lwd-modal-notice"
+                        required
+                        value={noticePeriodDays}
+                        onChange={(e) => setNoticePeriodDays(Number(e.target.value))}
+                        className="w-full px-3 py-2 text-sm rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-bg)] text-[var(--hg-fg)]"
+                      >
+                        <option value={0}>0 Days (Released)</option>
+                        <option value={15}>15 Days</option>
+                        <option value={30}>30 Days</option>
+                        <option value={45}>45 Days</option>
+                        <option value={60}>60 Days</option>
+                        <option value={90}>90 Days</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label
+                        htmlFor="lwd-modal-date"
+                        className="block text-xs font-semibold text-[var(--hg-fg)] mb-1.5"
+                      >
+                        Last Working Day <span className="text-[var(--hg-primary)]">*</span>
+                      </label>
+                      <input
+                        id="lwd-modal-date"
+                        type="date"
+                        required
+                        value={lastWorkingDay}
+                        onChange={(e) => handleLwdChange(e.target.value)}
+                        className="w-full px-3 py-2 text-sm rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-bg)] font-mono-tabular text-[var(--hg-fg)]"
+                      />
+                    </div>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="pt-3 border-t border-[var(--hg-border)] flex flex-wrap items-center justify-between gap-3">
                 <button
                   type="button"
                   onClick={() => onSnooze(12)}
                   disabled={submitting}
-                  className="px-3.5 py-2 rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-bg)] text-xs font-semibold text-[var(--hg-muted-fg)] hover:text-[var(--hg-fg)] hover:border-[var(--hg-accent)] transition-colors cursor-pointer whitespace-nowrap"
+                  className="px-3.5 py-2 rounded-[6px] soft-slate-btn text-xs font-semibold cursor-pointer whitespace-nowrap disabled:opacity-50"
                 >
                   Remind Me in 12 Hours
                 </button>
 
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-[6px] fancy-gradient-btn text-xs font-semibold disabled:opacity-50 cursor-pointer whitespace-nowrap"
-                >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>{submitting ? 'Confirming...' : 'Confirm & Refresh for 7 Days'}</span>
-                </button>
+                {mode === 'mnc' && (
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-[8px] fancy-gradient-btn text-xs font-semibold disabled:opacity-50 cursor-pointer whitespace-nowrap"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>{submitting ? 'Saving...' : 'Save MNC Details'}</span>
+                  </button>
+                )}
               </div>
             </form>
           </motion.div>

@@ -61,8 +61,8 @@ function WorkspaceShell() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[var(--hg-bg)] text-[var(--hg-fg)]">
-        <p className="font-serif-display text-xl">Loading Hirexo...</p>
+      <div className="min-h-screen flex items-center justify-center workspace-canvas text-[var(--hg-fg)]">
+        <p className="font-serif-display text-xl">Loading Hireginie AI...</p>
       </div>
     );
   }
@@ -79,7 +79,7 @@ function WorkspaceShell() {
 
   const candidateNav: NavItem[] = [
     { id: 'discover', label: 'Discover' },
-    { id: 'nearby', label: 'Nearby Map' },
+    { id: 'nearby', label: 'Neighborhood' },
     { id: 'applications', label: 'Applications' },
     { id: 'saved', label: 'Saved' },
     { id: 'profile', label: 'Profile' },
@@ -133,7 +133,7 @@ function WorkspaceShell() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--hg-bg)] text-[var(--hg-fg)] paper-grain">
+    <div className="min-h-screen flex flex-col workspace-canvas text-[var(--hg-fg)]">
       <Header
         navItems={navItems}
         activeView={activeView}
@@ -177,7 +177,7 @@ function WorkspaceShell() {
               <button
                 type="button"
                 onClick={lwdScheduler.openModal}
-                className="px-3 py-1 rounded-[4px] bg-[var(--hg-primary)] text-[var(--hg-on-primary)] font-semibold hover:bg-[var(--hg-primary-hover)] transition-colors cursor-pointer whitespace-nowrap"
+                className="px-3.5 py-1.5 rounded-[6px] fancy-gradient-btn font-semibold cursor-pointer whitespace-nowrap"
               >
                 Update Last Working Day
               </button>
@@ -403,7 +403,7 @@ export default function App() {
         <ToastProvider>
           <AuthProvider>
             {quotaError && (
-              <div className="sticky top-0 z-50 bg-amber-50 border-b border-amber-200 px-4 py-2.5 flex items-center justify-between gap-4 text-xs text-amber-900">
+              <div className="sticky top-0 z-50 bg-[var(--hg-surface)] border-b border-[var(--hg-border)] px-4 py-2.5 flex items-center justify-between gap-4 text-xs text-[var(--hg-fg)]">
                 <span>
                   Google Maps usage limit reached for this session — interactive map features are
                   paused. You can continue browsing all jobs and commute summaries below.
@@ -411,7 +411,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setQuotaError(false)}
-                  className="px-2 py-0.5 rounded-[3px] border border-amber-300 font-semibold hover:bg-amber-100 cursor-pointer shrink-0"
+                  className="px-2.5 py-1 rounded-[6px] soft-slate-btn font-semibold cursor-pointer shrink-0"
                 >
                   Dismiss
                 </button>

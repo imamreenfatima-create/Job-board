@@ -273,11 +273,52 @@ function CandidateInterviewCard({
   );
 }
 
+const SAMPLE_APPLICATIONS_PREVIEW: Array<{
+  id: string;
+  companyName: string;
+  workMode: string;
+  appliedDate: string;
+  title: string;
+  stage: ApplicationStage;
+  coverNote: string;
+  interviewNote?: string;
+}> = [
+  {
+    id: 'sample_app_1',
+    companyName: 'Kaveri Cloud Labs',
+    workMode: 'Hybrid · Indiranagar',
+    appliedDate: '2 days ago',
+    title: 'Senior React & TypeScript Engineer',
+    stage: 'interview',
+    coverNote: 'Built design systems and low-latency dashboards; 18 min metro commute.',
+    interviewNote: 'Technical Round confirmed · Thu, 4:00 PM IST (Video)',
+  },
+  {
+    id: 'sample_app_2',
+    companyName: 'Sahyadri Fintech',
+    workMode: 'On-site · Koramangala',
+    appliedDate: '4 days ago',
+    title: 'Product Designer — Growth',
+    stage: 'shortlisted',
+    coverNote: '4 years shipping consumer mobile & web onboarding flows.',
+  },
+  {
+    id: 'sample_app_3',
+    companyName: 'Deccan Mobility Systems',
+    workMode: 'Hybrid · Whitefield',
+    appliedDate: '1 week ago',
+    title: 'Full-Stack Software Engineer',
+    stage: 'screening',
+    coverNote: 'Node.js, PostgreSQL, and React experience; immediate joiner.',
+  },
+];
+
 export function ApplicationsPage({ onOpenInbox }: { onOpenInbox: () => void }) {
   const { pushToast } = useToast();
   const [apps, setApps] = useState<Application[]>([]);
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<'list' | 'kanban'>('list');
+  const [showSample, setShowSample] = useState(true);
 
   const load = async () => {
     try {
@@ -299,8 +340,8 @@ export function ApplicationsPage({ onOpenInbox }: { onOpenInbox: () => void }) {
     <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 space-y-6">
       <SectionHeader
         index="03"
-        title="Applications Tracker"
-        subtitle="Track stage progress and respond to recruiter interview proposals across every role you have applied to."
+        title="My Applications"
+        subtitle="Track your applications and reply to interview invites."
         action={
           <div className="flex items-center gap-1 p-1 rounded-[3px] bg-[var(--hg-muted)]">
             <button
@@ -330,11 +371,111 @@ export function ApplicationsPage({ onOpenInbox }: { onOpenInbox: () => void }) {
       {loading ? (
         <SkeletonRows rows={3} />
       ) : apps.length === 0 ? (
-        <div className="rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-10 text-center">
-          <p className="font-serif-display text-lg">No applications submitted yet</p>
-          <p className="text-xs text-[var(--hg-muted-fg)] mt-1">
-            Explore curated listings on Discover or Nearby Commute Explorer to apply.
-          </p>
+        <div className="space-y-5">
+          <div className="rounded-[14px] border border-[var(--hg-band-border)] bg-[var(--hg-band)] p-6 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="font-serif-display text-lg font-semibold text-[var(--hg-band-fg)]">
+                No real applications yet
+              </p>
+              <p className="text-xs text-[var(--hg-band-muted)] mt-1">
+                Apply to any neighborhood job on Discover to track it here. Below is an example of how your tracker will look.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowSample((v) => !v)}
+              className="px-4 py-2 rounded-[8px] soft-slate-btn text-xs font-semibold cursor-pointer whitespace-nowrap"
+            >
+              {showSample ? 'Hide Example Preview' : 'Show Example Preview'}
+            </button>
+          </div>
+
+          {showSample && (
+            <div className="space-y-3">
+              <p className="text-xs font-semibold text-[var(--hg-accent)]">
+                Example Preview (sample layout — not your live applications)
+              </p>
+              {viewMode === 'list' ? (
+                <div className="rounded-[14px] border border-[var(--hg-border)] bg-[var(--hg-surface)] divide-y divide-[var(--hg-border)] shadow-sm">
+                  {SAMPLE_APPLICATIONS_PREVIEW.map((sample) => (
+                    <div key={sample.id} className="p-5 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="space-y-1">
+                          <p className="text-xs text-[var(--hg-muted-fg)]">
+                            {sample.companyName} · {sample.workMode} · Applied {sample.appliedDate}
+                          </p>
+                          <h3 className="font-serif-display text-lg font-semibold text-[var(--hg-fg)]">
+                            {sample.title}
+                          </h3>
+                          <p className="text-xs text-[var(--hg-muted-fg)]">{sample.coverNote}</p>
+                        </div>
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <span className="px-3 py-1.5 rounded-[6px] bg-[var(--hg-accent-soft)] text-[var(--hg-accent)] font-mono-tabular text-xs font-semibold capitalize">
+                            {sample.stage}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={onOpenInbox}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] soft-slate-btn text-xs font-semibold cursor-pointer"
+                          >
+                            <MessageSquare className="w-3.5 h-3.5" />
+                            Messages
+                          </button>
+                        </div>
+                      </div>
+                      {sample.interviewNote && (
+                        <div className="rounded-[8px] border border-[var(--hg-success)]/40 bg-[var(--hg-success-soft)] px-3.5 py-2.5 flex items-center gap-2 text-xs font-semibold text-[var(--hg-success)]">
+                          <CalendarCheck2 className="w-4 h-4 shrink-0" />
+                          <span>{sample.interviewNote}</span>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {[
+                    { key: 'intake', title: 'Applied & Review', stages: ['applied', 'screening'] },
+                    { key: 'active', title: 'Shortlist & Interview', stages: ['shortlisted', 'interview'] },
+                    { key: 'decision', title: 'Offer & Decisions', stages: ['offer', 'hired', 'rejected'] },
+                  ].map((group) => {
+                    const items = SAMPLE_APPLICATIONS_PREVIEW.filter((a) => group.stages.includes(a.stage));
+                    return (
+                      <div
+                        key={group.key}
+                        className="rounded-[12px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-4 space-y-3 min-h-[180px]"
+                      >
+                        <div className="flex items-center justify-between border-b border-[var(--hg-border)] pb-2">
+                          <span className="text-xs font-semibold">{group.title}</span>
+                          <span className="font-mono-tabular text-xs font-semibold px-2 py-0.5 rounded-[4px] bg-[var(--hg-muted)] text-[var(--hg-fg)]">
+                            {items.length}
+                          </span>
+                        </div>
+                        {items.length === 0 ? (
+                          <p className="text-xs text-[var(--hg-muted-fg)] py-4 text-center">No examples in this stage</p>
+                        ) : (
+                          items.map((a) => (
+                            <div
+                              key={a.id}
+                              className="p-3 rounded-[8px] border border-[var(--hg-border)] bg-[var(--hg-bg)] space-y-1"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <p className="text-xs font-semibold">{a.title}</p>
+                                <span className="font-mono-tabular text-[10px] capitalize text-[var(--hg-accent)] shrink-0">
+                                  {a.stage}
+                                </span>
+                              </div>
+                              <p className="text-[11px] text-[var(--hg-muted-fg)]">{a.companyName}</p>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       ) : viewMode === 'list' ? (
         <div className="rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] divide-y divide-[var(--hg-border)]">
@@ -456,6 +597,7 @@ export function CandidateProfilePage({
   const [noticePeriodDays, setNoticePeriodDays] = useState(profile?.noticePeriodDays ?? 0);
   const [lastWorkingDay, setLastWorkingDay] = useState(profile?.lastWorkingDay || '');
   const [saving, setSaving] = useState(false);
+  const [previewSample, setPreviewSample] = useState(false);
 
   useEffect(() => {
     if (profile) {
@@ -678,10 +820,17 @@ export function CandidateProfilePage({
     <div className="max-w-[1040px] mx-auto px-4 sm:px-6 py-8 space-y-6">
       <SectionHeader
         index="04"
-        title="Candidate Profile Dossier"
-        subtitle="Sync your resume with AI, manage inline edits, or verify severance documentation."
+        title="Candidate Profile"
+        subtitle="Upload your resume, edit your details, or verify your layoff notice."
         action={
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPreviewSample((v) => !v)}
+              className="px-3.5 py-2 rounded-[8px] soft-slate-btn text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {previewSample ? 'Back to My Profile' : 'Preview Example'}
+            </button>
             <button
               type="button"
               onClick={() => {
@@ -691,7 +840,7 @@ export function CandidateProfilePage({
                   variant: 'success',
                 });
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[3px] border border-[var(--hg-border)] hover:border-[var(--hg-accent)] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[8px] soft-slate-btn text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
               Download PDF Profile
@@ -699,14 +848,17 @@ export function CandidateProfilePage({
             <button
               type="button"
               onClick={() => onLaunchBuilder(1)}
-              className="px-3.5 py-2 rounded-[3px] border border-[var(--hg-border)] hover:border-[var(--hg-accent)] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+              className="px-3.5 py-2 rounded-[8px] soft-slate-btn text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
             >
               Re-run 3-Step Autofill
             </button>
             <button
               type="button"
-              onClick={() => setEditing((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[3px] bg-[var(--hg-primary)] text-[var(--hg-on-primary)] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+              onClick={() => {
+                setPreviewSample(false);
+                setEditing((v) => !v);
+              }}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[8px] fancy-gradient-btn text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
             >
               <Edit3 className="w-3.5 h-3.5" />
               {editing ? 'Cancel Edit' : 'Edit Inline'}
@@ -715,32 +867,45 @@ export function CandidateProfilePage({
         }
       />
 
+      {previewSample && (
+        <div className="rounded-[12px] border border-[var(--hg-accent)]/35 bg-[var(--hg-accent-soft)] px-4 py-3 text-xs text-[var(--hg-accent)] font-medium">
+          Showing an example completed Candidate Profile so you can preview how recruiters see your page. Your saved profile is untouched.
+        </div>
+      )}
+
       <ResumeParserPanel onApplyParsed={handleApplyResumeToProfile} />
 
-      <div className="rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-6 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--hg-border)] pb-5">
+      <div className="rounded-[14px] border border-[var(--hg-border)] bg-[var(--hg-surface)] overflow-hidden shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--hg-band-border)] bg-[var(--hg-band)] p-6">
           <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-full border-2 border-[var(--hg-accent)] bg-[var(--hg-muted)] overflow-hidden flex items-center justify-center shrink-0">
-              {profile.photoDataUrl ? (
+            <div className="w-16 h-16 rounded-full border-2 border-[var(--hg-surface)] bg-[var(--hg-surface)] overflow-hidden flex items-center justify-center shrink-0 shadow-sm">
+              {!previewSample && profile.photoDataUrl ? (
                 <img src={profile.photoDataUrl} alt={profile.fullName} className="w-full h-full object-cover" />
               ) : (
-                <span className="font-serif-display text-lg font-semibold">
-                  {profile.fullName.slice(0, 2).toUpperCase()}
+                <span className="font-serif-display text-lg font-semibold text-[var(--hg-accent)]">
+                  {(previewSample ? 'PN' : profile.fullName.slice(0, 2)).toUpperCase()}
                 </span>
               )}
             </div>
             <div>
-              <h2 className="font-serif-display text-2xl font-semibold">{profile.fullName}</h2>
-              <p className="text-sm text-[var(--hg-muted-fg)]">
-                {profile.headline || 'No headline added yet'}
+              <h2 className="font-serif-display text-2xl font-semibold text-[var(--hg-band-fg)]">
+                {previewSample ? 'Priya Nair' : profile.fullName}
+              </h2>
+              <p className="text-sm text-[var(--hg-band-muted)]">
+                {previewSample
+                  ? 'Senior Frontend Engineer · React, TypeScript & Design Systems'
+                  : profile.headline || 'No headline added yet'}
               </p>
-              <p className="text-xs font-mono-tabular text-[var(--hg-muted-fg)] mt-1">
-                {profile.email} · {profile.mobile || 'Mobile missing'} · {profile.city || 'City unset'}
+              <p className="text-xs font-mono-tabular text-[var(--hg-band-muted)] mt-1">
+                {previewSample
+                  ? 'priya.nair@example.com · +91 98450 12345 · Indiranagar, Bengaluru'
+                  : `${profile.email} · ${profile.mobile || 'Mobile missing'} · ${profile.city || 'City unset'}`}
               </p>
             </div>
           </div>
-          <MatchRing percentage={profile.completeness} size={62} label="Completeness" />
+          <MatchRing percentage={previewSample ? 94 : profile.completeness} size={62} label="Completeness" />
         </div>
+        <div className="p-6 space-y-6">
 
         {editing ? (
           <div className="space-y-4">
@@ -843,7 +1008,7 @@ export function CandidateProfilePage({
                   type="button"
                   disabled={saving}
                   onClick={handleSaveInline}
-                  className="px-5 py-2 rounded-[3px] bg-[var(--hg-primary)] text-[var(--hg-on-primary)] text-xs font-semibold cursor-pointer"
+                  className="px-5 py-2.5 rounded-[8px] fancy-gradient-btn text-xs font-semibold cursor-pointer"
                 >
                   {saving ? 'Saving...' : 'Save & Confirm Weekly Availability'}
                 </button>
@@ -857,7 +1022,9 @@ export function CandidateProfilePage({
                   Summary
                 </h3>
                 <p className="text-sm mt-1.5 leading-relaxed">
-                  {profile.summary || 'No summary provided yet.'}
+                  {previewSample
+                    ? 'Product-focused frontend engineer with 5+ years building fast, accessible web apps for fintech and SaaS teams in Bengaluru. Looking for hybrid roles within a 20-minute metro ride of Indiranagar.'
+                    : profile.summary || 'No summary provided yet.'}
                 </p>
               </div>
               <div>
@@ -865,14 +1032,43 @@ export function CandidateProfilePage({
                   Skills
                 </h3>
                 <p className="text-sm mt-1.5">
-                  {profile.skills.length > 0 ? profile.skills.join(' · ') : 'None listed'}
+                  {previewSample
+                    ? 'React · TypeScript · Tailwind CSS · Next.js · Node.js · GraphQL · Testing Library'
+                    : profile.skills.length > 0
+                    ? profile.skills.join(' · ')
+                    : 'None listed'}
                 </p>
               </div>
               <div>
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--hg-muted-fg)]">
                   Employment History
                 </h3>
-                {profile.experience.length === 0 ? (
+                {previewSample ? (
+                  <div className="mt-2 divide-y divide-[var(--hg-border)]">
+                    <div className="py-2.5">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <p className="text-sm font-semibold text-[var(--hg-fg)]">
+                          Senior Frontend Engineer <span className="font-normal text-[var(--hg-muted-fg)]">at Nimbus Pay</span>
+                        </p>
+                        <span className="text-[11px] font-mono-tabular text-[var(--hg-muted-fg)]">2023 – 2026</span>
+                      </div>
+                      <p className="text-xs text-[var(--hg-muted-fg)] mt-0.5 leading-relaxed">
+                        Led the merchant checkout dashboard serving 40k daily users; cut initial load time by 38%.
+                      </p>
+                    </div>
+                    <div className="py-2.5">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <p className="text-sm font-semibold text-[var(--hg-fg)]">
+                          Software Engineer <span className="font-normal text-[var(--hg-muted-fg)]">at Asterisk Cloud</span>
+                        </p>
+                        <span className="text-[11px] font-mono-tabular text-[var(--hg-muted-fg)]">2020 – 2023</span>
+                      </div>
+                      <p className="text-xs text-[var(--hg-muted-fg)] mt-0.5 leading-relaxed">
+                        Built reusable React component primitives and automated visual regression tests.
+                      </p>
+                    </div>
+                  </div>
+                ) : profile.experience.length === 0 ? (
                   <p className="text-xs text-[var(--hg-muted-fg)] mt-1">
                     No employment history yet — upload or sync your resume above to auto-populate.
                   </p>
@@ -907,7 +1103,18 @@ export function CandidateProfilePage({
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--hg-muted-fg)]">
                   Projects
                 </h3>
-                {profile.projects.length === 0 ? (
+                {previewSample ? (
+                  <div className="mt-2 divide-y divide-[var(--hg-border)]">
+                    <div className="py-2.5">
+                      <p className="text-sm font-semibold">
+                        Commute Pulse Map <span className="text-[11px] font-mono-tabular text-[var(--hg-accent)]">(example)</span>
+                      </p>
+                      <p className="text-xs text-[var(--hg-muted-fg)] mt-0.5">
+                        Interactive transit ring visualizer built with React, SVG, and live station lookup.
+                      </p>
+                    </div>
+                  </div>
+                ) : profile.projects.length === 0 ? (
                   <p className="text-xs text-[var(--hg-muted-fg)] mt-1">No projects added yet.</p>
                 ) : (
                   <div className="mt-2 divide-y divide-[var(--hg-border)]">
@@ -1004,6 +1211,7 @@ export function CandidateProfilePage({
             </div>
           </div>
         )}
+        </div>
       </div>
 
       <LayoffVerificationSection
@@ -1045,8 +1253,8 @@ export function SavedJobsPage({ onSelectJob }: { onSelectJob: (job: Job) => void
     <div className="max-w-[1100px] mx-auto px-4 sm:px-6 py-8 space-y-6">
       <SectionHeader
         index="05"
-        title="Saved Roles"
-        subtitle="Bookmarked mandates saved for comparison and application."
+        title="Saved Jobs"
+        subtitle="Jobs you saved to review or apply later."
       />
       {loading ? (
         <SkeletonRows rows={3} />
@@ -1054,7 +1262,7 @@ export function SavedJobsPage({ onSelectJob }: { onSelectJob: (job: Job) => void
         <div className="rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-10 text-center">
           <p className="font-serif-display text-lg">No saved jobs yet</p>
           <p className="text-xs text-[var(--hg-muted-fg)] mt-1">
-            Bookmark roles from Discover to review them here later.
+            Save jobs on Discover to view them here later.
           </p>
         </div>
       ) : (
@@ -1071,15 +1279,15 @@ export function SavedJobsPage({ onSelectJob }: { onSelectJob: (job: Job) => void
                 <button
                   type="button"
                   onClick={() => handleUnsave(j.id)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[3px] border border-[var(--hg-border)] text-xs cursor-pointer"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[7px] soft-slate-btn text-xs font-semibold cursor-pointer"
                 >
-                  <Bookmark className="w-3.5 h-3.5 text-[var(--hg-accent)]" />
+                  <Bookmark className="w-3.5 h-3.5" />
                   Remove
                 </button>
                 <button
                   type="button"
                   onClick={() => onSelectJob(j)}
-                  className="px-3.5 py-1.5 rounded-[3px] bg-[var(--hg-primary)] text-[var(--hg-on-primary)] text-xs font-semibold cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-[7px] fancy-gradient-btn text-xs font-semibold cursor-pointer"
                 >
                   Inspect
                 </button>
@@ -1138,8 +1346,8 @@ export function SupportPage() {
     <div className="max-w-[1040px] mx-auto px-4 sm:px-6 py-8 space-y-6">
       <SectionHeader
         index="06"
-        title="Support Queries"
-        subtitle="Contact Hirexo platform operations for account, credit, or technical assistance."
+        title="Support"
+        subtitle="Need help? Send a quick message to our team."
       />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

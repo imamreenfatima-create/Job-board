@@ -44,9 +44,7 @@ import {
   ProposeInterviewModal,
 } from '../components/InterviewScheduleModule';
 import { InterviewCalendarView } from '../components/InterviewCalendarView';
-import { InterviewMetricsPanel } from '../components/InterviewMetricsPanel';
 import { LiveAutoStudio } from '../components/LiveAutoStudio';
-import { GoogleSheetsSyncCard } from '../components/GoogleSheetsSyncCard';
 import { CandidateComparisonView } from '../components/CandidateComparisonView';
 import {
   CandidateTagEditor,
@@ -100,39 +98,29 @@ export function RecruiterDashboardPage({
   const { pushToast } = useToast();
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [metricsJobId, setMetricsJobId] = useState('');
-  const [loadingMetricsFilter, setLoadingMetricsFilter] = useState(false);
-
-  const loadStats = async (jobId = metricsJobId, initial = false) => {
+  const loadStats = async (initial = false) => {
     if (initial) setLoading(true);
-    else setLoadingMetricsFilter(true);
     try {
-      const res = await callRpc('recruiter.stats', jobId ? { jobId } : {});
+      const res = await callRpc('recruiter.stats', {});
       setStats(res);
     } catch (err: any) {
       pushToast({ title: err.message, variant: 'error' });
     } finally {
       setLoading(false);
-      setLoadingMetricsFilter(false);
     }
   };
 
   useEffect(() => {
-    loadStats('', true);
+    loadStats(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const handleMetricsJobChange = (jobId: string) => {
-    setMetricsJobId(jobId);
-    loadStats(jobId, false);
-  };
 
   return (
     <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-7 space-y-6">
       <SectionHeader
         index="01"
         title="Recruiter Dashboard"
-        subtitle="Find laid-off MNC professionals worldwide with weekly verified Notice Period & Last Working Day, and manage your active pipeline."
+        subtitle="Post local jobs, track applicants, and connect with nearby talent."
         action={
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -140,21 +128,21 @@ export function RecruiterDashboardPage({
               onClick={() => onNavigate('talent')}
               className="px-3.5 py-2 rounded-[4px] border border-[var(--hg-border)] bg-[var(--hg-surface)] hover:border-[var(--hg-accent)] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
             >
-              Browse Laid-Off MNC Talent
+              Find Talent
             </button>
             <button
               type="button"
               onClick={() => onNavigate('post-job')}
               className="px-4 py-2 rounded-[4px] fancy-gradient-btn text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
             >
-              Post New Role
+              Post Job
             </button>
           </div>
         }
       />
 
       <LiveAutoStudio
-        onPublished={() => loadStats(metricsJobId, false)}
+        onPublished={() => loadStats(false)}
         onOpenWizard={(job) => {
           if (onEditDraft) onEditDraft(job);
           else onNavigate('post-job');
@@ -246,23 +234,11 @@ export function RecruiterDashboardPage({
             </motion.button>
           </motion.div>
 
-          {/* Interview Metrics Dashboard */}
-          {stats.interviewMetrics && (
-            <InterviewMetricsPanel
-              metrics={stats.interviewMetrics}
-              jobOptions={stats.jobsFilterOptions || []}
-              selectedJobId={metricsJobId}
-              loadingFilter={loadingMetricsFilter}
-              onSelectJobId={handleMetricsJobChange}
-              onOpenPipeline={() => onNavigate('pipeline')}
-            />
-          )}
-
-          {/* Pipeline Funnel + Recent Activity */}
+          {/* Clean Pipeline Snapshot + Recent Activity */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="rounded-[12px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-5 space-y-4">
               <div className="flex items-center justify-between border-b border-[var(--hg-border)] pb-3">
-                <h3 className="font-serif-display text-lg font-semibold">Pipeline Stage Funnel</h3>
+                <h3 className="font-serif-display text-lg font-semibold">Hiring Pipeline</h3>
                 <button
                   type="button"
                   onClick={() => onNavigate('pipeline')}
@@ -297,7 +273,7 @@ export function RecruiterDashboardPage({
 
             <div className="rounded-[12px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-5 space-y-4">
               <div className="flex items-center justify-between border-b border-[var(--hg-border)] pb-3">
-                <h3 className="font-serif-display text-lg font-semibold">Recent Activity</h3>
+                <h3 className="font-serif-display text-lg font-semibold">Recent Updates</h3>
                 <button
                   type="button"
                   onClick={() => onNavigate('inbox')}
@@ -337,8 +313,6 @@ export function RecruiterDashboardPage({
               )}
             </div>
           </div>
-
-          <GoogleSheetsSyncCard />
         </>
       )}
     </div>
@@ -358,21 +332,21 @@ const STATUS_DISPLAY: Record<
 > = {
   live: {
     label: 'Live',
-    textClass: 'text-[var(--hg-success)]',
-    borderClass: 'border-[var(--hg-success)]',
-    bgClass: 'bg-[var(--hg-success-soft)]',
+    textClass: 'text-[var(--hg-accent)]',
+    borderClass: 'border-[var(--hg-accent)]/45',
+    bgClass: 'bg-[var(--hg-accent-soft)]',
   },
   draft: {
     label: 'Draft',
-    textClass: 'text-[var(--hg-warning)]',
-    borderClass: 'border-[var(--hg-warning)]',
-    bgClass: 'bg-[var(--hg-warning-soft)]',
+    textClass: 'text-[var(--hg-fg)]',
+    borderClass: 'border-[var(--hg-border)]',
+    bgClass: 'bg-[var(--hg-muted)]',
   },
   paused: {
     label: 'Paused',
     textClass: 'text-[var(--hg-muted-fg)]',
     borderClass: 'border-[var(--hg-border)]',
-    bgClass: 'bg-[var(--hg-muted)]',
+    bgClass: 'bg-[var(--hg-surface)]',
   },
   closed: {
     label: 'Closed',
@@ -602,7 +576,7 @@ export function RecruiterJobsPage({
       <SectionHeader
         index="02"
         title="My Jobs"
-        subtitle="Active mandates, inline edits, and applicant counts."
+        subtitle="Active jobs, quick edits, and applicant counts."
         action={
           onPostNewJob ? (
             <button
@@ -883,7 +857,7 @@ export function RecruiterJobsPage({
                           {summary.total > 0 && (
                             <>
                               <div
-                                className="h-full bg-[var(--hg-muted-fg)]/50"
+                                className="h-full bg-[var(--hg-border)]"
                                 style={{ width: `${newPct}%` }}
                               />
                               <div
@@ -891,7 +865,7 @@ export function RecruiterJobsPage({
                                 style={{ width: `${advPct}%` }}
                               />
                               <div
-                                className="h-full bg-[var(--hg-success)]"
+                                className="h-full bg-[var(--hg-primary)]"
                                 style={{ width: `${offerPct}%` }}
                               />
                             </>
@@ -1431,7 +1405,7 @@ export function ApplicantPipelinePage({
       <SectionHeader
         index="04"
         title="Applicant Pipeline"
-        subtitle="Categorize candidates by skills or source, coordinate interview availability, and sync standardized evaluation feedback."
+        subtitle="Move applicants across stages, schedule interviews, and save feedback."
         action={
           <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
             <select
@@ -1440,7 +1414,7 @@ export function ApplicantPipelinePage({
               onChange={(e) => setActiveJobFilter(e.target.value)}
               className="px-3 py-1.5 text-xs rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-surface)] w-full sm:w-auto sm:max-w-[230px]"
             >
-              <option value="">All Live Mandates</option>
+              <option value="">All Live Jobs</option>
               {liveJobs.map((j) => (
                 <option key={j.id} value={j.id}>
                   {j.title}
@@ -2628,8 +2602,8 @@ export function TalentDirectoryPage({
     <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 space-y-6">
       <SectionHeader
         index="05"
-        title="Find Laid-Off MNC Talent"
-        subtitle="Search professionals laid off from MNCs worldwide with weekly confirmed Notice Period & Last Working Day — or upload a JD to auto-match."
+        title="Find Nearby Talent"
+        subtitle="Search local professionals by skills, city, and notice period — or upload a JD."
         action={
           <div className="flex items-center gap-2">
             <input
@@ -3006,10 +2980,22 @@ export function TalentDirectoryPage({
   );
 }
 
+const SAMPLE_COMPANY_PREVIEW = {
+  name: 'Kaveri Cloud Labs',
+  industry: 'Cloud Infrastructure & Developer Tools',
+  headquarters: 'Indiranagar, Bengaluru',
+  website: 'https://kavericloud.example.com',
+  description:
+    'We build reliable developer infrastructure used by engineering teams across India. Our Indiranagar studio is a 3-minute walk from the Metro station with hybrid Tuesday–Thursday schedules and direct team hiring.',
+  verified: true,
+};
+
 export function CompanyProfilePage() {
   const { pushToast } = useToast();
   const [company, setCompany] = useState<Company | null>(null);
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [previewSample, setPreviewSample] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -3018,6 +3004,8 @@ export function CompanyProfilePage() {
         setCompany(res.company);
       } catch (err: any) {
         pushToast({ title: err.message, variant: 'error' });
+      } finally {
+        setLoading(false);
       }
     })();
   }, [pushToast]);
@@ -3037,88 +3025,126 @@ export function CompanyProfilePage() {
     }
   };
 
-  if (!company) return null;
+  if (loading) {
+    return (
+      <div className="max-w-[980px] mx-auto px-4 sm:px-6 py-8">
+        <SkeletonRows rows={3} />
+      </div>
+    );
+  }
+
+  const display = previewSample || !company ? SAMPLE_COMPANY_PREVIEW : company;
 
   return (
-    <div className="max-w-[900px] mx-auto px-4 sm:px-6 py-8 space-y-6">
+    <div className="max-w-[1040px] mx-auto px-4 sm:px-6 py-8 space-y-6">
       <SectionHeader
         index="06"
         title="Company Profile"
-        subtitle="Displayed on non-confidential mandates and candidate correspondence."
-      />
-      <form
-        onSubmit={handleSave}
-        className="rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-6 space-y-4"
-      >
-        <div className="flex items-center gap-3 border-b border-[var(--hg-border)] pb-4">
-          <div className="w-10 h-10 rounded-[3px] bg-[var(--hg-muted)] flex items-center justify-center">
-            <Building2 className="w-5 h-5 text-[var(--hg-accent)]" />
-          </div>
-          <div>
-            <h3 className="font-serif-display text-lg font-semibold">{company.name}</h3>
-            <p className="text-xs text-[var(--hg-muted-fg)]">
-              {company.verified ? 'Verified Hiring Organisation' : 'Pending Verification'}
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-xs font-semibold mb-1">Company Name</label>
-            <input
-              type="text"
-              value={company.name}
-              onChange={(e) => setCompany({ ...company, name: e.target.value })}
-              className="w-full px-3 py-2 text-sm rounded-[3px] border border-[var(--hg-border)] bg-[var(--hg-bg)]"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold mb-1">Industry</label>
-            <input
-              type="text"
-              value={company.industry}
-              onChange={(e) => setCompany({ ...company, industry: e.target.value })}
-              className="w-full px-3 py-2 text-sm rounded-[3px] border border-[var(--hg-border)] bg-[var(--hg-bg)]"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold mb-1">Headquarters</label>
-            <input
-              type="text"
-              value={company.headquarters}
-              onChange={(e) => setCompany({ ...company, headquarters: e.target.value })}
-              className="w-full px-3 py-2 text-sm rounded-[3px] border border-[var(--hg-border)] bg-[var(--hg-bg)]"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold mb-1">Website</label>
-            <input
-              type="url"
-              value={company.website}
-              onChange={(e) => setCompany({ ...company, website: e.target.value })}
-              className="w-full px-3 py-2 text-sm rounded-[3px] border border-[var(--hg-border)] bg-[var(--hg-bg)]"
-            />
-          </div>
-        </div>
-        <div>
-          <label className="block text-xs font-semibold mb-1">About the Company</label>
-          <textarea
-            rows={4}
-            value={company.description}
-            onChange={(e) => setCompany({ ...company, description: e.target.value })}
-            className="w-full px-3 py-2 text-sm rounded-[3px] border border-[var(--hg-border)] bg-[var(--hg-bg)]"
-          />
-        </div>
-        <div className="flex justify-end">
+        subtitle="Shown on your public job posts and candidate messages."
+        action={
           <button
-            type="submit"
-            disabled={saving}
-            className="px-5 py-2 rounded-[3px] bg-[var(--hg-primary)] text-[var(--hg-on-primary)] text-xs font-semibold cursor-pointer"
+            type="button"
+            onClick={() => setPreviewSample((v) => !v)}
+            className="px-4 py-2 rounded-[8px] soft-slate-btn text-xs font-semibold cursor-pointer whitespace-nowrap"
           >
-            {saving ? 'Saving...' : 'Save Company Profile'}
+            {previewSample ? 'Back to My Company' : 'Preview Example Company'}
           </button>
+        }
+      />
+
+      {/* Live Public Candidate-Facing Preview Card */}
+      <div className="rounded-[14px] border border-[var(--hg-band-border)] bg-[var(--hg-band)] p-5 sm:p-6 space-y-3 shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 rounded-[10px] bg-[var(--hg-surface)] border border-[var(--hg-band-border)] flex items-center justify-center shrink-0">
+              <Building2 className="w-6 h-6 text-[var(--hg-accent)]" />
+            </div>
+            <div>
+              <h3 className="font-serif-display text-xl font-semibold text-[var(--hg-band-fg)]">
+                {display.name || 'Your Company Name'}
+              </h3>
+              <p className="text-xs text-[var(--hg-band-muted)]">
+                {display.industry || 'Industry'} · {display.headquarters || 'Neighborhood / City'}
+              </p>
+            </div>
+          </div>
+          <span className="px-3 py-1 rounded-[6px] bg-[var(--hg-surface)] text-[var(--hg-accent)] text-xs font-semibold">
+            {previewSample || !company
+              ? 'Example Preview'
+              : company.verified
+              ? 'Verified Hiring Organisation'
+              : 'Pending Verification'}
+          </span>
         </div>
-      </form>
+        <p className="text-xs sm:text-sm text-[var(--hg-band-muted)] leading-relaxed max-w-2xl">
+          {display.description ||
+            'Add a short company overview below so local candidates immediately recognize your team and workspace culture.'}
+        </p>
+      </div>
+
+      {company && !previewSample && (
+        <form
+          onSubmit={handleSave}
+          className="rounded-[14px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-6 space-y-4 shadow-sm"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold mb-1">Company Name</label>
+              <input
+                type="text"
+                value={company.name}
+                onChange={(e) => setCompany({ ...company, name: e.target.value })}
+                className="w-full px-3 py-2 text-sm rounded-[7px] border border-[var(--hg-border)] bg-[var(--hg-bg)]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Industry</label>
+              <input
+                type="text"
+                value={company.industry}
+                onChange={(e) => setCompany({ ...company, industry: e.target.value })}
+                className="w-full px-3 py-2 text-sm rounded-[7px] border border-[var(--hg-border)] bg-[var(--hg-bg)]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Headquarters</label>
+              <input
+                type="text"
+                value={company.headquarters}
+                onChange={(e) => setCompany({ ...company, headquarters: e.target.value })}
+                className="w-full px-3 py-2 text-sm rounded-[7px] border border-[var(--hg-border)] bg-[var(--hg-bg)]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold mb-1">Website</label>
+              <input
+                type="url"
+                value={company.website}
+                onChange={(e) => setCompany({ ...company, website: e.target.value })}
+                className="w-full px-3 py-2 text-sm rounded-[7px] border border-[var(--hg-border)] bg-[var(--hg-bg)]"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold mb-1">About the Company</label>
+            <textarea
+              rows={4}
+              value={company.description}
+              onChange={(e) => setCompany({ ...company, description: e.target.value })}
+              className="w-full px-3 py-2 text-sm rounded-[7px] border border-[var(--hg-border)] bg-[var(--hg-bg)]"
+            />
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-5 py-2.5 rounded-[8px] fancy-gradient-btn text-xs font-semibold cursor-pointer"
+            >
+              {saving ? 'Saving...' : 'Save Company Profile'}
+            </button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }

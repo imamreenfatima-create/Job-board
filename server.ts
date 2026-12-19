@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import dotenv from 'dotenv';
@@ -10,6 +11,7 @@ import { db } from './src/db/index.ts';
 import {
   applications,
   candidateProfiles,
+  companies,
   credits,
   jobs,
   settings,
@@ -79,7 +81,7 @@ async function getSettingsRow() {
   return (
     rows[0] || {
       id: 'global',
-      adminEmails: 'amreen.fatima@hireginie.com,admin@hirexo.io',
+      adminEmails: getConfiguredAdminEmail(),
       adminPasswordHash: '',
       demoMode: true,
       premiumCreditsDefault: 5,
@@ -158,15 +160,189 @@ async function buildScopedContextSummary(user: User): Promise<string> {
   });
 }
 
+function resolvePublicBaseUrl(req: express.Request): string {
+  const configured = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+  if (configured && /^https?:\/\/[^/\s]+/i.test(configured) && !configured.includes('MY_APP_URL')) {
+    return configured;
+  }
+  const proto = req.get('x-forwarded-proto')?.split(',')[0]?.trim() || req.protocol || 'https';
+  const host = req.get('x-forwarded-host')?.split(',')[0]?.trim() || req.get('host') || 'hireginie.ai';
+  return `${proto}://${host}`;
+}
+
 async function bootstrap() {
   const app = express();
   app.set('trust proxy', 1);
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(self)');
+    next();
+  });
   app.use(express.json({ limit: '10mb' }));
   app.use(express.text({ type: 'text/plain', limit: '10mb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, data: { service: 'Hirexo', version: '2.0.0' } });
+    res.json({ ok: true, data: { service: 'Hireginie Job Board', version: '2.0.0' } });
   });
+
+  app.get('/api/public/landing', async (_req, res) => {
+    try {
+      await ensureSeeded();
+      const [liveJobs, allCompanies, allProfiles] = await Promise.all([
+        db.select().from(jobs).where(eq(jobs.status, 'live')),
+        db.select().from(companies),
+        db.select().from(candidateProfiles),
+      ]);
+
+      const sortedJobs = [...liveJobs].sort((a, b) =>
+        String(b.updatedAt || b.createdAt).localeCompare(String(a.updatedAt || a.createdAt))
+      );
+
+      const sanitizedJobs = sortedJobs.slice(0, 24).map((j) => ({
+        id: j.id,
+        title: j.title,
+        designation: j.hideDesignation ? j.title : j.designation,
+        companyName: j.hideCompany ? 'Confidential Company' : j.companyName,
+        hideCompany: Boolean(j.hideCompany),
+        function: j.function,
+        industry: j.industry,
+        employmentType: j.employmentType,
+        workMode: j.workMode,
+        locations: Array.isArray(j.locations) ? j.locations : [],
+        openings: j.openings,
+        minExp: j.minExp,
+        maxExp: j.maxExp,
+        minSalary: j.hideBudget ? 0 : j.minSalary,
+        maxSalary: j.hideBudget ? 0 : j.maxSalary,
+        hideBudget: Boolean(j.hideBudget),
+        skills: Array.isArray(j.skills) ? j.skills.slice(0, 6) : [],
+        description: j.description,
+        postingType: j.postingType,
+        updatedAt: j.updatedAt,
+      }));
+
+      const citySet = new Set<string>();
+      for (const j of liveJobs) {
+        for (const loc of j.locations || []) {
+          const clean = String(loc || '').trim();
+          if (clean) citySet.add(clean);
+        }
+      }
+      for (const p of allProfiles) {
+        const clean = String(p.city || '').trim();
+        if (clean) citySet.add(clean);
+      }
+
+      const curatedHubs = [
+        { name: 'Indiranagar', city: 'Bengaluru', highlight: 'Metro corridor · Product & AI teams' },
+        { name: 'Koramangala', city: 'Bengaluru', highlight: 'Startup blocks · Walkable studios' },
+        { name: 'Whitefield', city: 'Bengaluru', highlight: 'Purple Line tech parks' },
+        { name: 'HSR Layout', city: 'Bengaluru', highlight: 'Engineering studios · Outer Ring access' },
+        { name: 'BKC', city: 'Mumbai', highlight: 'Fintech & enterprise headquarters' },
+        { name: 'HITEC City', city: 'Hyderabad', highlight: 'Cloud & platform engineering hubs' },
+      ];
+
+      const hubs = curatedHubs.map((hub) => {
+        const needle = hub.name.toLowerCase();
+        const cityNeedle = hub.city.toLowerCase();
+        const exactCount = liveJobs.filter((j) =>
+          (j.locations || []).some((loc) => loc.toLowerCase().includes(needle))
+        ).length;
+        const cityCount = liveJobs.filter((j) =>
+          (j.locations || []).some((loc) => loc.toLowerCase().includes(cityNeedle))
+        ).length;
+        const verifiedCandidates = allProfiles.filter(
+          (p) =>
+            p.city.toLowerCase().includes(needle) ||
+            p.city.toLowerCase().includes(cityNeedle) ||
+            (p.preferredCities || []).some(
+              (c) => c.toLowerCase().includes(needle) || c.toLowerCase().includes(cityNeedle)
+            )
+        ).length;
+        return {
+          name: hub.name,
+          city: hub.city,
+          highlight: hub.highlight,
+          liveRoles: exactCount || cityCount,
+          localCandidates: verifiedCandidates,
+        };
+      });
+
+      res.json({
+        ok: true,
+        data: {
+          jobs: sanitizedJobs,
+          hubs,
+          stats: {
+            liveJobs: liveJobs.length,
+            companies: allCompanies.length,
+            verifiedProfessionals: allProfiles.length,
+            cities: Math.max(citySet.size, 1),
+          },
+        },
+      });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'Failed to load public landing data.' });
+    }
+  });
+
+  app.get('/robots.txt', (req, res) => {
+    const baseUrl = resolvePublicBaseUrl(req);
+    res.type('text/plain; charset=utf-8');
+    res.send(
+      [
+        'User-agent: *',
+        'Allow: /',
+        'Disallow: /admin',
+        'Disallow: /api/',
+        'Disallow: /ws/',
+        '',
+        `Sitemap: ${baseUrl}/sitemap.xml`,
+      ].join('\n')
+    );
+  });
+
+  app.get('/sitemap.xml', (req, res) => {
+    const baseUrl = resolvePublicBaseUrl(req);
+    const lastmod = new Date().toISOString().slice(0, 10);
+    res.type('application/xml; charset=utf-8');
+    res.send(
+      `<?xml version="1.0" encoding="UTF-8"?>\n` +
+        `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+        `  <url>\n` +
+        `    <loc>${baseUrl}/</loc>\n` +
+        `    <lastmod>${lastmod}</lastmod>\n` +
+        `    <changefreq>daily</changefreq>\n` +
+        `    <priority>1.0</priority>\n` +
+        `  </url>\n` +
+        `</urlset>`
+    );
+  });
+
+  const adminAuthAttempts = new Map<string, { count: number; resetAt: number }>();
+  const ADMIN_RATE_WINDOW_MS = 10 * 60 * 1000;
+  const ADMIN_RATE_MAX = 12;
+
+  const isAdminRateLimited = (ip: string): boolean => {
+    const now = Date.now();
+    const rec = adminAuthAttempts.get(ip);
+    if (!rec || rec.resetAt <= now) {
+      return false;
+    }
+    return rec.count >= ADMIN_RATE_MAX;
+  };
+
+  const recordAdminAuthFailure = (ip: string) => {
+    const now = Date.now();
+    const rec = adminAuthAttempts.get(ip);
+    if (!rec || rec.resetAt <= now) {
+      adminAuthAttempts.set(ip, { count: 1, resetAt: now + ADMIN_RATE_WINDOW_MS });
+    } else {
+      rec.count += 1;
+    }
+  };
 
   app.get('/api/auth/admin-status', async (_req, res) => {
     try {
@@ -182,7 +358,7 @@ async function bootstrap() {
         data: {
           configured: source !== 'unclaimed',
           source,
-          email: getConfiguredAdminEmail(),
+          ...(source === 'unclaimed' ? { email: getConfiguredAdminEmail() } : {}),
         },
       });
     } catch (err: any) {
@@ -192,6 +368,11 @@ async function bootstrap() {
 
   app.post('/api/auth/admin-setup', async (req, res) => {
     try {
+      const clientIp = req.ip || 'unknown';
+      if (isAdminRateLimited(clientIp)) {
+        res.status(429).json({ ok: false, error: 'Too many attempts. Try again later.' });
+        return;
+      }
       await ensureSeeded();
       const envPass = getEnvAdminPassword();
       if (envPass) {
@@ -207,9 +388,10 @@ async function bootstrap() {
       const expectedEmail = getConfiguredAdminEmail();
 
       if (cleanEmail !== expectedEmail) {
+        recordAdminAuthFailure(clientIp);
         res.status(403).json({
           ok: false,
-          error: `Admin setup is restricted to ${expectedEmail}.`,
+          error: 'Invalid admin email for setup.',
         });
         return;
       }
@@ -236,6 +418,7 @@ async function bootstrap() {
         return;
       }
 
+      adminAuthAttempts.delete(clientIp);
       const token = signAdminSessionToken(expectedEmail);
       res.json({ ok: true, data: { token, email: expectedEmail } });
     } catch (err: any) {
@@ -245,6 +428,11 @@ async function bootstrap() {
 
   app.post('/api/auth/admin-login', async (req, res) => {
     try {
+      const clientIp = req.ip || 'unknown';
+      if (isAdminRateLimited(clientIp)) {
+        res.status(429).json({ ok: false, error: 'Too many sign-in attempts. Try again later.' });
+        return;
+      }
       const row = await getSettingsRow();
       const { email, password } = req.body || {};
       const cleanEmail = String(email || '').trim().toLowerCase();
@@ -271,10 +459,12 @@ async function bootstrap() {
         : verifyAdminPasswordHash(cleanPass, row.adminPasswordHash);
 
       if (!emailValid || !passValid) {
+        recordAdminAuthFailure(clientIp);
         res.status(401).json({ ok: false, error: 'Invalid admin email or password.' });
         return;
       }
 
+      adminAuthAttempts.delete(clientIp);
       const token = signAdminSessionToken(expectedEmail);
       res.json({ ok: true, data: { token, email: expectedEmail } });
     } catch (err: any) {
@@ -327,7 +517,7 @@ async function bootstrap() {
         {
           headers: {
             Accept: 'application/vnd.github+json',
-            'User-Agent': 'Hirexo-Portal',
+            'User-Agent': 'Hireginie-Job-Board',
           },
         }
       );
@@ -784,9 +974,29 @@ async function bootstrap() {
 
   if (process.env.NODE_ENV === 'production') {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+    const indexPath = path.join(distDir, 'index.html');
+    const cachedHtml = fs.existsSync(indexPath) ? fs.readFileSync(indexPath, 'utf8') : '';
+
+    app.use(
+      express.static(distDir, {
+        index: false,
+        maxAge: '7d',
+      })
+    );
+
+    app.get('*', (req, res) => {
+      if (req.path.startsWith('/api/')) {
+        res.status(404).json({ ok: false, error: 'API endpoint not found.' });
+        return;
+      }
+      const baseUrl = resolvePublicBaseUrl(req);
+      if (cachedHtml) {
+        res.setHeader('Cache-Control', 'no-cache');
+        res.type('text/html; charset=utf-8');
+        res.send(cachedHtml.replaceAll('https://hireginie.ai', baseUrl));
+        return;
+      }
+      res.sendFile(indexPath);
     });
   } else {
     const vite = await createViteServer({
@@ -861,7 +1071,7 @@ async function bootstrap() {
           },
           inputAudioTranscription: {},
           outputAudioTranscription: {},
-          systemInstruction: `You are Hirexo's live voice career and recruiting coach assisting ${user.name} (${user.role}).
+          systemInstruction: `You are Hireginie Job Board's live voice career and recruiting coach assisting ${user.name} (${user.role}).
 Be warm, concise, and practical. Answer strictly using the authorized workspace context below and general hiring/interview advice.
 Context:
 ${contextSummary}`,
@@ -976,9 +1186,20 @@ ${contextSummary}`,
     clientWs.on('error', cleanup);
   });
 
-  const port = 3000;
+  const port = Number(process.env.PORT) || 3000;
   httpServer.listen(port, '0.0.0.0', () => {
-    console.log(`Hirexo server listening on http://localhost:${port}`);
+    const mode = process.env.NODE_ENV || 'development';
+    const hasGemini = Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY');
+    const hasMaps = Boolean(
+      (process.env.VITE_GOOGLE_MAPS_API_KEY && process.env.VITE_GOOGLE_MAPS_API_KEY !== 'MY_GOOGLE_MAPS_API_KEY') ||
+        (process.env.GOOGLE_MAPS_API_KEY && process.env.GOOGLE_MAPS_API_KEY !== 'MY_GOOGLE_MAPS_API_KEY')
+    );
+    const hasSheetId = Boolean(process.env.GOOGLE_SHEET_ID);
+    const hasSmtp = Boolean(process.env.SMTP_HOST || process.env.SMTP_URL);
+    console.log(`Hireginie AI server listening on http://localhost:${port} (${mode})`);
+    console.log(
+      `[Config] Gemini=${hasGemini ? 'on' : 'off'} | Maps=${hasMaps ? 'on' : 'off'} | SheetID=${hasSheetId ? 'set' : 'via-UI'} | SMTP=${hasSmtp ? 'on' : 'off'}`
+    );
 
     // Warm up and self-heal DB immediately on boot
     ensureSeeded().catch((err) =>

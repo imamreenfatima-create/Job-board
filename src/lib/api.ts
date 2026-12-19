@@ -246,7 +246,7 @@ export async function pullGoogleSheetUpdates(
 export async function fetchAdminAuthStatus(): Promise<{
   configured: boolean;
   source: 'env' | 'claimed' | 'unclaimed';
-  email: string;
+  email?: string;
 }> {
   const res = await fetch('/api/auth/admin-status', { method: 'GET' });
   const json = await readJsonSafe<{ ok?: boolean; data?: any; error?: string }>(res);
@@ -288,4 +288,54 @@ export async function loginWithAdminPassword(
   return json.data;
 }
 
+export interface PublicLandingJob {
+  id: string;
+  title: string;
+  designation: string;
+  companyName: string;
+  hideCompany: boolean;
+  function: string;
+  industry: string;
+  employmentType: string;
+  workMode: string;
+  locations: string[];
+  openings: number;
+  minExp: number;
+  maxExp: number;
+  minSalary: number;
+  maxSalary: number;
+  hideBudget: boolean;
+  skills: string[];
+  description: string;
+  postingType: string;
+  updatedAt: string;
+}
+
+export interface PublicLandingHub {
+  name: string;
+  city: string;
+  highlight: string;
+  liveRoles: number;
+  localCandidates: number;
+}
+
+export interface PublicLandingData {
+  jobs: PublicLandingJob[];
+  hubs: PublicLandingHub[];
+  stats: {
+    liveJobs: number;
+    companies: number;
+    verifiedProfessionals: number;
+    cities: number;
+  };
+}
+
+export async function fetchPublicLandingData(): Promise<PublicLandingData> {
+  const res = await fetch('/api/public/landing', { method: 'GET' });
+  const json = await readJsonSafe<{ ok?: boolean; data?: PublicLandingData; error?: string }>(res);
+  if (!res.ok || !json.ok || !json.data) {
+    throw new Error(json?.error || 'Could not load public landing data.');
+  }
+  return json.data;
+}
 

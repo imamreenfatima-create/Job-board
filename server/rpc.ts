@@ -57,6 +57,311 @@ const CITY_COORDS: Record<string, { lat: number; lng: number }> = {
   Chennai: { lat: 13.0827, lng: 80.2707 },
 };
 
+function computeInterviewMetrics(params: {
+  scopedJobs: Job[];
+  scopedApps: Application[];
+  scopedInterviews: Interview[];
+  userMap: Map<string, User>;
+}) {
+  const { scopedJobs, scopedApps, scopedInterviews, userMap } = params;
+  const nowMs = Date.now();
+  const next7DaysMs = nowMs + 7 * 86400 * 1000;
+  const appById = new Map(scopedApps.map((a) => [a.id, a]));
+
+  const hiredApps = scopedApps.filter((a) => a.stage === 'hired');
+  const avgTimeToHireDays =
+    hiredApps.length > 0
+      ? Number(
+          (
+            hiredApps.reduce((sum, a) => {
+              const diffDays = Math.max(
+                0.1,
+                (new Date(a.updatedAt).getTime() - new Date(a.createdAt).getTime()) / 86400000
+              );
+              return sum + diffDays;
+            }, 0) / hiredApps.length
+          ).toFixed(1)
+        )
+      : null;
+
+  const activePipelineApps = scopedApps.filter((a) => a.stage !== 'rejected');
+  const avgPipelineAgeDays =
+    activePipelineApps.length > 0
+      ? Number(
+          (
+            activePipelineApps.reduce((sum, a) => {
+              const diffDays = Math.max(0.1, (nowMs - new Date(a.createdAt).getTime()) / 86400000);
+              return sum + diffDays;
+            }, 0) / activePipelineApps.length
+          ).toFixed(1)
+        )
+      : 0;
+
+  const activeInterviews = scopedInterviews.filter((iv) => iv.status !== 'cancelled');
+  const timeToInterviewSamples: number[] = [];
+  const turnaroundHourSamples: number[] = [];
+
+  for (const iv of activeInterviews) {
+    const app = appById.get(iv.applicationId);
+    if (app) {
+      const diffDays =
+        (new Date(iv.createdAt).getTime() - new Date(app.createdAt).getTime()) / 86400000;
+      if (Number.isFinite(diffDays) && diffDays >= 0) {
+        timeToInterviewSamples.push(Math.max(0.1, diffDays));
+      }
+    }
+    if (
+      iv.status === 'availability_submitted' ||
+      iv.status === 'confirmed' ||
+      iv.status === 'completed'
+    ) {
+      const diffHrs =
+        (new Date(iv.updatedAt).getTime() - new Date(iv.createdAt).getTime()) / 3600000;
+      if (Number.isFinite(diffHrs) && diffHrs >= 0) {
+        turnaroundHourSamples.push(Math.max(0.5, diffHrs));
+      }
+    }
+  }
+
+  const avgTimeToInterviewDays =
+    timeToInterviewSamples.length > 0
+      ? Number(
+          (
+            timeToInterviewSamples.reduce((s, v) => s + v, 0) / timeToInterviewSamples.length
+          ).toFixed(1)
+        )
+      : null;
+
+  const avgResponseTurnaroundHours =
+    turnaroundHourSamples.length > 0
+      ? Number(
+          (
+            turnaroundHourSamples.reduce((s, v) => s + v, 0) / turnaroundHourSamples.length
+          ).toFixed(1)
+        )
+      : null;
+
+  const totalScopedApps = scopedApps.length;
+  const screenedPlus = scopedApps.filter((a) =>
+    ['screening', 'shortlisted', 'interview', 'offer', 'hired'].includes(a.stage)
+  ).length;
+  const shortlistedPlus = scopedApps.filter((a) =>
+    ['shortlisted', 'interview', 'offer', 'hired'].includes(a.stage)
+  ).length;
+  const interviewPlus = scopedApps.filter((a) =>
+    ['interview', 'offer', 'hired'].includes(a.stage)
+  ).length;
+  const offerPlus = scopedApps.filter((a) => ['offer', 'hired'].includes(a.stage)).length;
+  const hiredTotal = hiredApps.length;
+
+  const pct = (num: number, den: number) => (den > 0 ? Math.round((num / den) * 100) : 0);
+
+  const confirmedOrCompleted = activeInterviews.filter(
+    (iv) => iv.status === 'confirmed' || iv.status === 'completed'
+  ).length;
+  const slotConfirmationRate = pct(confirmedOrCompleted, activeInterviews.length);
+
+  const funnel = [
+    {
+      key: 'applied',
+      label: 'Applied',
+      count: totalScopedApps,
+      pctOfTotal: totalScopedApps > 0 ? 100 : 0,
+      stepConversionPct: 100,
+    },
+    {
+      key: 'screening',
+      label: 'Screened+',
+      count: screenedPlus,
+      pctOfTotal: pct(screenedPlus, totalScopedApps),
+      stepConversionPct: pct(screenedPlus, totalScopedApps),
+    },
+    {
+      key: 'shortlisted',
+      label: 'Shortlisted+',
+      count: shortlistedPlus,
+      pctOfTotal: pct(shortlistedPlus, totalScopedApps),
+      stepConversionPct: pct(shortlistedPlus, screenedPlus),
+    },
+    {
+      key: 'interview',
+      label: 'Interview+',
+      count: interviewPlus,
+      pctOfTotal: pct(interviewPlus, totalScopedApps),
+      stepConversionPct: pct(interviewPlus, shortlistedPlus),
+    },
+    {
+      key: 'offer',
+      label: 'Offer+',
+      count: offerPlus,
+      pctOfTotal: pct(offerPlus, totalScopedApps),
+      stepConversionPct: pct(offerPlus, interviewPlus),
+    },
+    {
+      key: 'hired',
+      label: 'Hired',
+      count: hiredTotal,
+      pctOfTotal: pct(hiredTotal, totalScopedApps),
+      stepConversionPct: pct(hiredTotal, offerPlus),
+    },
+  ];
+
+  const interviewerLoadMap = new Map<
+    string,
+    {
+      interviewerId: string;
+      name: string;
+      email: string;
+      activeInterviews: number;
+      confirmedCount: number;
+      readyToConfirmCount: number;
+      awaitingCandidateCount: number;
+      totalMinutes: number;
+      upcoming7dCount: number;
+    }
+  >();
+
+  for (const iv of activeInterviews) {
+    const rec = userMap.get(iv.recruiterId);
+    const entry = interviewerLoadMap.get(iv.recruiterId) || {
+      interviewerId: iv.recruiterId,
+      name: rec?.name || 'Hiring Lead',
+      email: rec?.email || '',
+      activeInterviews: 0,
+      confirmedCount: 0,
+      readyToConfirmCount: 0,
+      awaitingCandidateCount: 0,
+      totalMinutes: 0,
+      upcoming7dCount: 0,
+    };
+    entry.activeInterviews += 1;
+    entry.totalMinutes += iv.durationMinutes || 45;
+    if (iv.status === 'confirmed' || iv.status === 'completed') {
+      entry.confirmedCount += 1;
+    } else if (iv.status === 'availability_submitted') {
+      entry.readyToConfirmCount += 1;
+    } else if (iv.status === 'proposed') {
+      entry.awaitingCandidateCount += 1;
+    }
+
+    const relevantSlot = iv.confirmedSlot || iv.proposedSlots[0];
+    if (relevantSlot) {
+      const slotMs = new Date(relevantSlot.startIso).getTime();
+      if (slotMs >= nowMs && slotMs <= next7DaysMs) {
+        entry.upcoming7dCount += 1;
+      }
+    }
+    interviewerLoadMap.set(iv.recruiterId, entry);
+  }
+
+  for (const j of scopedJobs) {
+    if (!interviewerLoadMap.has(j.recruiterId)) {
+      const rec = userMap.get(j.recruiterId);
+      if (rec) {
+        interviewerLoadMap.set(j.recruiterId, {
+          interviewerId: j.recruiterId,
+          name: rec.name,
+          email: rec.email,
+          activeInterviews: 0,
+          confirmedCount: 0,
+          readyToConfirmCount: 0,
+          awaitingCandidateCount: 0,
+          totalMinutes: 0,
+          upcoming7dCount: 0,
+        });
+      }
+    }
+  }
+
+  const interviewerLoad = Array.from(interviewerLoadMap.values()).sort(
+    (a, b) => b.totalMinutes - a.totalMinutes || b.activeInterviews - a.activeInterviews
+  );
+
+  const roleLoad = scopedJobs
+    .filter((j) => j.status === 'live' || scopedApps.some((a) => a.jobId === j.id))
+    .map((j) => {
+      const roleApps = scopedApps.filter((a) => a.jobId === j.id);
+      const roleInts = activeInterviews.filter((iv) => iv.jobId === j.id);
+      const roleShortPlus = roleApps.filter((a) =>
+        ['shortlisted', 'interview', 'offer', 'hired'].includes(a.stage)
+      ).length;
+      const roleMinutes = roleInts.reduce((s, iv) => s + (iv.durationMinutes || 45), 0);
+      return {
+        jobId: j.id,
+        title: j.title,
+        applicants: roleApps.length,
+        shortlistedPlus: roleShortPlus,
+        activeInterviews: roleInts.length,
+        confirmedInterviews: roleInts.filter((iv) => iv.status === 'confirmed').length,
+        totalMinutes: roleMinutes,
+        conversionPct: pct(roleShortPlus, roleApps.length),
+      };
+    })
+    .sort((a, b) => b.activeInterviews - a.activeInterviews || b.applicants - a.applicants)
+    .slice(0, 6);
+
+  const formatBreakdown = {
+    video: activeInterviews.filter((iv) => iv.format === 'video').length,
+    phone: activeInterviews.filter((iv) => iv.format === 'phone').length,
+    onsite: activeInterviews.filter((iv) => iv.format === 'onsite').length,
+  };
+
+  const feedbackEntries = activeInterviews
+    .map((iv) => iv.feedback)
+    .filter((f): f is InterviewFeedback => Boolean(f));
+  const fbCount = feedbackEntries.length;
+  const avgFb = (pick: (f: InterviewFeedback) => number) =>
+    fbCount > 0
+      ? Number((feedbackEntries.reduce((s, f) => s + pick(f), 0) / fbCount).toFixed(1))
+      : null;
+  const recommendationCounts = {
+    strong_hire: feedbackEntries.filter((f) => f.recommendation === 'strong_hire').length,
+    hire: feedbackEntries.filter((f) => f.recommendation === 'hire').length,
+    leaning_no: feedbackEntries.filter((f) => f.recommendation === 'leaning_no').length,
+    no_hire: feedbackEntries.filter((f) => f.recommendation === 'no_hire').length,
+  };
+  const hireSignalRate = pct(
+    recommendationCounts.strong_hire + recommendationCounts.hire,
+    fbCount
+  );
+
+  return {
+    avgTimeToHireDays,
+    avgPipelineAgeDays,
+    avgTimeToInterviewDays,
+    avgResponseTurnaroundHours,
+    hiredCount: hiredTotal,
+    totalApplications: totalScopedApps,
+    activeInterviewsCount: activeInterviews.length,
+    confirmedInterviewsCount: confirmedOrCompleted,
+    readyToConfirmCount: activeInterviews.filter(
+      (iv) => iv.status === 'availability_submitted'
+    ).length,
+    awaitingCandidateCount: activeInterviews.filter((iv) => iv.status === 'proposed').length,
+    cancelledCount: scopedInterviews.filter((iv) => iv.status === 'cancelled').length,
+    totalScheduledHours: Number(
+      (activeInterviews.reduce((s, iv) => s + (iv.durationMinutes || 45), 0) / 60).toFixed(1)
+    ),
+    applyToShortlistRate: pct(shortlistedPlus, totalScopedApps),
+    shortlistToInterviewRate: pct(interviewPlus, shortlistedPlus),
+    interviewToOfferRate: pct(offerPlus, interviewPlus),
+    overallHireRate: pct(hiredTotal, totalScopedApps),
+    slotConfirmationRate,
+    funnel,
+    interviewerLoad,
+    roleLoad,
+    formatBreakdown,
+    feedbackCount: fbCount,
+    avgOverallRating: avgFb((f) => f.overallRating),
+    avgTechnicalRating: avgFb((f) => f.technicalRating),
+    avgCommunicationRating: avgFb((f) => f.communicationRating),
+    avgProblemSolvingRating: avgFb((f) => f.problemSolvingRating),
+    avgCultureFitRating: avgFb((f) => f.cultureFitRating),
+    hireSignalRate,
+    recommendationCounts,
+  };
+}
+
 function genId(prefix: string): string {
   return `${prefix}_${crypto.randomBytes(6).toString('hex')}`;
 }
@@ -525,7 +830,7 @@ async function getGlobalSettings(): Promise<typeof settings.$inferSelect> {
   if (rows.length > 0) return rows[0];
   return {
     id: 'global',
-    adminEmails: 'amreen.fatima@hireginie.com,admin@hirexo.io',
+    adminEmails: 'amreen.fatima@hireginie.com',
     adminPasswordHash: '',
     demoMode: true,
     premiumCreditsDefault: 5,
@@ -1600,20 +1905,8 @@ export async function handleRpcAction(
           }
         }
 
+        // Both Standard and Featured job listings are free during launch (no credit charge).
         const alreadyPaid = existing?.premiumCreditUsed === true;
-        if (isPremium && !alreadyPaid) {
-          if (creditBalance < 1) {
-            throw httpError(
-              'Insufficient premium credits. Switch to Standard posting or request credits.',
-              400
-            );
-          }
-          creditBalance -= 1;
-          await db
-            .update(credits)
-            .set({ balance: creditBalance, updatedAt: now })
-            .where(eq(credits.userId, user.id));
-        }
 
         const coords = inferCoords(payload.locations);
         const jobValues = {
@@ -3976,24 +4269,51 @@ export async function handleRpcAction(
 
       case 'admin.overview': {
         requireRole(user, ['admin']);
-        const [uRows, jRows, aRows, mRows, qRows] = await Promise.all([
+        const filterJobId = payload?.jobId ? String(payload.jobId) : '';
+        const [uRows, jRows, aRows, mRows, qRows, ivRows] = await Promise.all([
           db.select().from(users),
           db.select().from(jobs),
           db.select().from(applications),
           db.select().from(messages),
           db.select().from(supportQueries),
+          db.select().from(interviews),
         ]);
+        const allJobs = jRows.map(rowToJob);
+        const allApps = aRows.map(rowToApplication);
+        const allInterviews = ivRows.map(rowToInterview);
+        const userMap = new Map(uRows.map((u) => [u.id, rowToUser(u)]));
+
+        const scopedJobs = filterJobId
+          ? allJobs.filter((j) => j.id === filterJobId)
+          : allJobs;
+        const scopedJobIds = new Set(scopedJobs.map((j) => j.id));
+        const scopedApps = filterJobId
+          ? allApps.filter((a) => scopedJobIds.has(a.jobId))
+          : allApps;
+        const scopedInterviews = filterJobId
+          ? allInterviews.filter((iv) => scopedJobIds.has(iv.jobId))
+          : allInterviews;
+
         return {
           stats: {
             totalUsers: uRows.length,
             candidates: uRows.filter((u) => u.role === 'candidate').length,
             recruiters: uRows.filter((u) => u.role === 'recruiter').length,
-            liveJobs: jRows.filter((j) => j.status === 'live').length,
-            totalJobs: jRows.length,
-            totalApplications: aRows.length,
+            liveJobs: allJobs.filter((j) => j.status === 'live').length,
+            totalJobs: allJobs.length,
+            totalApplications: allApps.length,
             totalMessages: mRows.length,
             openQueries: qRows.filter((q) => q.status !== 'resolved').length,
           },
+          jobsFilterOptions: allJobs
+            .filter((j) => j.status === 'live' || allApps.some((a) => a.jobId === j.id))
+            .map((j) => ({ id: j.id, title: j.title })),
+          interviewMetrics: computeInterviewMetrics({
+            scopedJobs,
+            scopedApps,
+            scopedInterviews,
+            userMap,
+          }),
         };
       }
 

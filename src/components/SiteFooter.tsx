@@ -11,46 +11,46 @@ const POLICY_DETAILS: Record<
 > = {
   privacy: {
     eyebrow: 'Privacy & GDPR',
-    title: 'Candidate & Recruiter Data Governance',
+    title: 'How We Handle Your Data',
     summary:
-      'Hirexo processes resume uploads, layoff & notice-period confirmations, and hiring scorecards strictly for active immediate-joiner matching inside verified workspaces.',
+      'Hireginie AI uses your resume, commute area, and weekly availability only to match you with nearby jobs.',
     points: [
-      'Laid-off MNC professionals control profile visibility (Public, Recruiters Only, or Hidden) at any time.',
-      'Uploaded JDs and resumes are parsed into structured skills without third-party data resale.',
-      'Recruiters can mark mandates confidential to conceal company name and salary bands until shortlist.',
+      'Choose who can see your profile at any time (Public, Applied Only, or Hidden).',
+      'We never sell your resume or contact details to third parties.',
+      'Recruiters can hide company name and pay range until shortlist.',
     ],
   },
   security: {
-    eyebrow: 'Security Architecture',
-    title: 'Workspace Isolation & Transport Protection',
+    eyebrow: 'Security',
+    title: 'Account & Workspace Protection',
     summary:
-      'Every workspace request is authenticated per session with strict role-scoped access checks across recruiter, candidate, and admin views.',
+      'Every request is verified per signed-in user so candidates, recruiters, and admins only see their own data.',
     points: [
-      'All client-server communication is encrypted in transit over TLS 1.3.',
-      'Document and audio parsing run through authenticated backend endpoints with no exposed client keys.',
-      'Interview feedback scorecards and candidate messages remain isolated to authorized hiring participants.',
+      'All connections are encrypted over HTTPS / TLS.',
+      'Resume and job scans run on our server without exposing API keys.',
+      'Messages and interview notes stay private to hiring participants.',
     ],
   },
   rights: {
     eyebrow: 'Candidate Rights',
-    title: 'Weekly Availability & Transparent Matching',
+    title: 'Clear Matches & Live Updates',
     summary:
-      'Every match percentage shown across Discover, Commute Explorer, and Talent Search highlights verified notice periods, last working days, and concrete skill overlap.',
+      'Match scores combine your commute distance, verified availability, and overlapping skills.',
     points: [
-      'Automated weekly reminder emails keep Notice Period and Last Working Day accurate without stale profiles.',
-      'No black-box rejections: candidates see real-time application stage updates and proposed interview slots.',
-      'Direct message threads connect shortlisted immediate joiners and hiring leads without spam.',
+      'Weekly reminders keep your Notice Period and Last Working Day up to date.',
+      'Track every application stage and pick interview slots directly.',
+      'Message hiring teams directly with zero spam.',
     ],
   },
   help: {
-    eyebrow: 'Support & Queries',
-    title: 'Hirexo Workspace Support',
+    eyebrow: 'Support',
+    title: 'Need Help?',
     summary:
-      'Need assistance confirming your Notice Period / Last Working Day, using AI voice/document intake, or filtering immediate-joiner MNC talent?',
+      'Questions about nearby jobs, updating your availability, or posting a role?',
     points: [
-      'Candidates: Confirm your Notice Period and Last Working Day weekly on Discover so recruiters see your immediate readiness.',
-      'Recruiters: Use Find Talent to filter global laid-off MNC professionals by 0–15 day notice and previous employer.',
-      'Use Support in the top workspace menu anytime for priority account queries.',
+      'Candidates: Use the Neighborhood Map to browse jobs 5–40 km away.',
+      'Recruiters: Use Find Talent to filter local candidates by notice period and skills.',
+      'Signed-in users can message our support team from the Support tab.',
     ],
   },
 };
@@ -65,6 +65,7 @@ interface SiteFooterProps {
   onNavigate?: (viewId: string) => void;
   onOpenInbox?: () => void;
   onSelectLoginFeature?: (cardId: 'scanner' | 'voice' | 'pipeline') => void;
+  onSelectSection?: (sectionId: string) => void;
   onScrollToAuth?: () => void;
 }
 
@@ -73,6 +74,7 @@ export function SiteFooter({
   onNavigate,
   onOpenInbox,
   onSelectLoginFeature,
+  onSelectSection,
   onScrollToAuth,
 }: SiteFooterProps) {
   const [policyModal, setPolicyModal] = useState<PolicyKey>(null);
@@ -94,8 +96,8 @@ export function SiteFooter({
         ]
       : role === 'candidate'
       ? [
-          { label: 'Discover roles', onClick: () => go('discover') },
-          { label: 'Commute map', onClick: () => go('nearby') },
+          { label: 'Discover jobs', onClick: () => go('discover') },
+          { label: 'Neighborhood map', onClick: () => go('nearby') },
           { label: 'Applications', onClick: () => go('applications') },
           { label: 'My profile', onClick: () => go('profile') },
         ]
@@ -108,16 +110,19 @@ export function SiteFooter({
         ]
       : [
           {
-            label: 'AI Document Scanner',
-            onClick: () => onSelectLoginFeature?.('scanner'),
+            label: 'Browse Local Jobs',
+            onClick: () =>
+              onSelectSection ? onSelectSection('jobs') : onSelectLoginFeature?.('pipeline'),
           },
           {
-            label: 'Hands-Free Voice',
-            onClick: () => onSelectLoginFeature?.('voice'),
+            label: 'How It Works',
+            onClick: () =>
+              onSelectSection ? onSelectSection('how-it-works') : onSelectLoginFeature?.('scanner'),
           },
           {
-            label: 'Pipeline & Commute',
-            onClick: () => onSelectLoginFeature?.('pipeline'),
+            label: 'Neighborhood Hubs',
+            onClick: () =>
+              onSelectSection ? onSelectSection('neighborhoods') : onSelectLoginFeature?.('voice'),
           },
           {
             label: 'Sign in',
@@ -166,11 +171,23 @@ export function SiteFooter({
           { label: 'Workspace alerts', onClick: () => go('admin-overview') },
         ]
       : [
-          { label: 'Auto Role Creation', onClick: () => onSelectLoginFeature?.('scanner') },
-          { label: 'Voice Dictation', onClick: () => onSelectLoginFeature?.('voice') },
-          { label: 'Commute Matching', onClick: () => onSelectLoginFeature?.('pipeline') },
           {
-            label: 'Workspace Access',
+            label: 'For Hiring Teams',
+            onClick: () =>
+              onSelectSection ? onSelectSection('for-teams') : onSelectLoginFeature?.('pipeline'),
+          },
+          {
+            label: 'Weekly Verified Notice',
+            onClick: () =>
+              onSelectSection ? onSelectSection('how-it-works') : onSelectLoginFeature?.('scanner'),
+          },
+          {
+            label: 'Common Questions (FAQ)',
+            onClick: () =>
+              onSelectSection ? onSelectSection('faq') : onSelectLoginFeature?.('voice'),
+          },
+          {
+            label: 'Get Started',
             onClick: () =>
               onScrollToAuth
                 ? onScrollToAuth()
@@ -205,7 +222,7 @@ export function SiteFooter({
   return (
     <>
       <footer className="border-t border-[var(--hg-border)] bg-[var(--hg-surface)] text-[var(--hg-fg)]">
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 pt-10 sm:pt-12 pb-7">
+        <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 pt-10 sm:pt-12 pb-7">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-6">
             {/* Brand + Mission + Security Badges */}
             <div className="sm:col-span-2 lg:col-span-5 space-y-4">
@@ -227,9 +244,7 @@ export function SiteFooter({
               </div>
 
               <p className="text-xs sm:text-[13px] text-[var(--hg-muted-fg)] leading-relaxed max-w-sm">
-                The dedicated global job network for laid-off MNC professionals and recruiters
-                hiring immediate-to-join talent — backed by weekly verified Notice Period &amp; Last
-                Working Day updates.
+                Neighborhood jobs with live commute times and weekly verified availability.
               </p>
 
               <div className="flex flex-wrap items-center gap-2 pt-0.5">
@@ -308,12 +323,11 @@ export function SiteFooter({
           {/* Bottom Legal & Trust Bar */}
           <div className="mt-10 pt-5 border-t border-[var(--hg-border)] flex flex-col md:flex-row items-start md:items-center justify-between gap-4 text-xs text-[var(--hg-muted-fg)]">
             <div className="space-y-1">
-              <p className="inline-flex items-center gap-2 text-[var(--hg-fg)] font-medium">
-                <span className="w-2 h-2 rounded-full bg-[var(--hg-accent)] shrink-0" />
-                <span>Encrypted end-to-end · Explainable AI candidate-role intelligence</span>
+              <p className="text-[var(--hg-fg)] font-medium">
+                Encrypted sessions · Local neighborhood job matching
               </p>
               <p className="text-[11px] text-[var(--hg-muted-fg)]">
-                © {new Date().getFullYear()} Hirexo Inc. All rights reserved.
+                © {new Date().getFullYear()} Hireginie AI. All rights reserved.
               </p>
             </div>
 

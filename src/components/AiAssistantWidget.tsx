@@ -365,7 +365,7 @@ export function AiAssistantWidget() {
         const tr = await callAiEndpoint<{ transcript: string }>('/api/ai/transcribe', {
           audioBase64,
           mimeType,
-          contextHint: 'User speaking to Hirexo career & hiring assistant.',
+          contextHint: 'User speaking to Hireginie Job Board career & hiring assistant.',
         });
         const spoken = tr.transcript?.trim() || '';
         if (!isVoiceActiveRef.current) return;
@@ -602,7 +602,7 @@ export function AiAssistantWidget() {
   };
 
   return (
-    <div className="fixed bottom-5 right-5 z-40">
+    <div className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 max-w-[calc(100vw-2rem)]">
       <AnimatePresence>
         {open && (
           <motion.div
@@ -610,12 +610,16 @@ export function AiAssistantWidget() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.98 }}
             transition={{ duration: 0.2 }}
-            className="mb-3 w-[340px] sm:w-[390px] rounded-[12px] border border-[var(--hg-border)] bg-[var(--hg-surface)] shadow-float overflow-hidden flex flex-col max-h-[510px]"
+            className="mb-3 w-[calc(100vw-2rem)] sm:w-[390px] rounded-[12px] border border-[var(--hg-border)] bg-[var(--hg-surface)] shadow-float overflow-hidden flex flex-col max-h-[min(510px,calc(100vh-7rem))]"
           >
             <div className="px-4 py-2.5 fancy-gradient-btn flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 shrink-0" />
-                <p className="font-serif-display text-sm font-semibold">Hirexo AI</p>
+              <div className="flex items-center gap-2.5">
+                <div className="w-7 h-7 rounded-[7px] bg-white/60 dark:bg-black/15 flex items-center justify-center shrink-0">
+                  <Sparkles className="w-3.5 h-3.5" />
+                </div>
+                <div className="leading-tight">
+                  <p className="font-serif-display text-sm font-semibold">Hireginie</p>
+                </div>
               </div>
               <button
                 type="button"
@@ -851,10 +855,19 @@ export function AiAssistantWidget() {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[6px] fancy-gradient-btn shadow-float text-xs font-semibold cursor-pointer whitespace-nowrap"
+        className="group inline-flex items-center gap-2.5 px-4 py-2.5 rounded-[12px] fancy-gradient-btn shadow-float cursor-pointer whitespace-nowrap"
       >
-        <Sparkles className="w-4 h-4" />
-        <span>AI Voice & Chat</span>
+        <span className="relative flex h-8 w-8 items-center justify-center rounded-[8px] bg-white/75 dark:bg-black/15 shrink-0">
+          <span
+            aria-hidden="true"
+            className="absolute inset-0 rounded-[8px] bg-[var(--hg-primary)]/25 animate-ping [animation-duration:2.6s]"
+          />
+          <Mic className="relative w-4 h-4" />
+        </span>
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold">
+          <Sparkles className="w-3.5 h-3.5" />
+          Hireginie
+        </span>
       </button>
     </div>
   );

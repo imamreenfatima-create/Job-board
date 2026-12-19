@@ -446,10 +446,10 @@ export function LiveAutoStudio({
           </div>
           <div>
             <p className="font-mono-tabular text-[10px] uppercase tracking-widest text-[var(--hg-accent)] font-semibold">
-              Smart Role Creator
+              Quick Job Creator
             </p>
             <h2 className="font-serif-display text-lg font-semibold text-[var(--hg-fg)] leading-tight">
-              Voice, Document &amp; Prompt Intake
+              Speak, upload a JD, or type a few words
             </h2>
           </div>
         </div>
@@ -661,7 +661,7 @@ export function LiveAutoStudio({
               <div className="flex items-center gap-2.5">
                 <AlertCircle className="w-5 h-5 shrink-0" />
                 <h3 className="font-serif-display text-lg font-semibold">
-                  You Have Missed Information
+                  Missing Job Details
                 </h3>
               </div>
               <button
@@ -676,7 +676,7 @@ export function LiveAutoStudio({
             <div className="p-5 space-y-4">
               <p className="text-sm font-medium text-[var(--hg-fg)]">
                 {jdl.missingMessage ||
-                  'You have missed some required job details. Please tell me about this by speaking or typing below.'}
+                  'Some required details are missing. Type or speak them below to finish this job.'}
               </p>
               {jdl.missingFields?.length > 0 && (
                 <div className="rounded-[8px] border border-[var(--hg-danger)]/40 bg-[var(--hg-danger-soft)] p-3 space-y-1 text-xs">

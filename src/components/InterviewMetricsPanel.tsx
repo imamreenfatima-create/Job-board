@@ -81,7 +81,7 @@ export function InterviewMetricsPanel({
   selectedJobId: string;
   loadingFilter?: boolean;
   onSelectJobId: (jobId: string) => void;
-  onOpenPipeline: () => void;
+  onOpenPipeline?: () => void;
 }) {
   const [loadTab, setLoadTab] = useState<'interviewer' | 'role'>('interviewer');
 
@@ -95,8 +95,8 @@ export function InterviewMetricsPanel({
     <section className="space-y-5 pt-2 border-t border-[var(--hg-border)]">
       <SectionHeader
         index="02"
-        title="Interview Metrics"
-        subtitle="Time-to-hire, panel load & conversion."
+        title="Platform Hiring & Interview Analytics"
+        subtitle="Time-to-hire, panel load, and conversion across all live roles."
         action={
           <div className="flex flex-wrap items-center gap-2.5">
             <select
@@ -106,21 +106,23 @@ export function InterviewMetricsPanel({
               disabled={loadingFilter}
               className="px-3 py-1.5 text-xs rounded-[3px] border border-[var(--hg-border)] bg-[var(--hg-surface)] max-w-[230px] disabled:opacity-60"
             >
-              <option value="">All Mandates</option>
+              <option value="">All Roles</option>
               {jobOptions.map((j) => (
                 <option key={j.id} value={j.id}>
                   {j.title}
                 </option>
               ))}
             </select>
-            <button
-              type="button"
-              onClick={onOpenPipeline}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[3px] border border-[var(--hg-border)] hover:border-[var(--hg-accent)] bg-[var(--hg-surface)] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <span>Open Pipeline Schedule</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+            {onOpenPipeline && (
+              <button
+                type="button"
+                onClick={onOpenPipeline}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[3px] border border-[var(--hg-border)] hover:border-[var(--hg-accent)] bg-[var(--hg-surface)] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <span>Open Pipeline</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         }
       />
@@ -393,13 +395,15 @@ export function InterviewMetricsPanel({
               {metrics.awaitingCandidateCount} awaiting candidate · {metrics.cancelledCount}{' '}
               cancelled
             </span>
-            <button
-              type="button"
-              onClick={onOpenPipeline}
-              className="text-xs font-semibold text-[var(--hg-accent)] hover:underline cursor-pointer whitespace-nowrap"
-            >
-              Manage Slots in Pipeline →
-            </button>
+            {onOpenPipeline && (
+              <button
+                type="button"
+                onClick={onOpenPipeline}
+                className="text-xs font-semibold text-[var(--hg-accent)] hover:underline cursor-pointer whitespace-nowrap"
+              >
+                Manage Slots →
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -443,13 +447,15 @@ export function InterviewMetricsPanel({
             <span className="text-[var(--hg-muted-fg)]">
               No scorecards logged yet.
             </span>
-            <button
-              type="button"
-              onClick={onOpenPipeline}
-              className="px-3 py-1.5 rounded-[3px] border border-[var(--hg-border)] hover:border-[var(--hg-accent)] font-semibold cursor-pointer whitespace-nowrap shrink-0"
-            >
-              Log Feedback →
-            </button>
+            {onOpenPipeline && (
+              <button
+                type="button"
+                onClick={onOpenPipeline}
+                className="px-3 py-1.5 rounded-[3px] border border-[var(--hg-border)] hover:border-[var(--hg-accent)] font-semibold cursor-pointer whitespace-nowrap shrink-0"
+              >
+                Log Feedback →
+              </button>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">

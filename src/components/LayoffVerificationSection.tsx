@@ -150,7 +150,7 @@ function generatePlaceholderSeveranceDataUrl(params: {
 
   ctx.fillStyle = '#64748B';
   ctx.font = '13px sans-serif';
-  ctx.fillText('Generated on Hirexo for verification preview', 610, 604);
+  ctx.fillText('Generated on Hireginie Job Board for verification preview', 610, 604);
 
   return canvas.toDataURL('image/png');
 }
@@ -397,12 +397,10 @@ export function LayoffVerificationSection({
             id="layoff-verification-heading"
             className="font-serif-display text-xl sm:text-2xl font-semibold text-[var(--hg-fg)]"
           >
-            Severance Documentation &amp; Trust Score
+            Severance Notice &amp; Trust Score
           </h2>
           <p className="text-xs text-[var(--hg-muted-fg)] max-w-2xl leading-relaxed">
-            Upload a redacted severance or separation letter, capture one with your camera,
-            generate a redacted sample document, or confirm your layoff notice to boost recruiter
-            confidence.
+            Upload a redacted notice, take a photo, or confirm your status to boost your Trust Score.
           </p>
         </div>
 
@@ -532,8 +530,8 @@ export function LayoffVerificationSection({
             {(
               [
                 { id: 'upload', label: 'Upload File', Icon: Upload },
-                { id: 'camera', label: 'Camera Capture', Icon: Camera },
-                { id: 'placeholder', label: 'Generated Placeholder', Icon: Sparkles },
+                { id: 'camera', label: 'Camera', Icon: Camera },
+                { id: 'placeholder', label: 'Sample Notice', Icon: Sparkles },
               ] as const
             ).map(({ id, label, Icon }) => {
               const selected = activeTab === id;
@@ -575,10 +573,10 @@ export function LayoffVerificationSection({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="text-xs space-y-0.5">
                     <p className="font-semibold text-[var(--hg-fg)]">
-                      Upload redacted severance letter or layoff email
+                      Upload a redacted severance letter or email
                     </p>
                     <p className="text-[11px] text-[var(--hg-muted-fg)]">
-                      Supports PNG, JPG, WEBP, or PDF (max 1.8 MB). Redact personal bank/tax IDs.
+                      PNG, JPG, WEBP, or PDF (max 1.8 MB). Hide personal bank or tax IDs.
                     </p>
                   </div>
                   <button
@@ -587,7 +585,7 @@ export function LayoffVerificationSection({
                     className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[5px] border border-[var(--hg-border)] bg-[var(--hg-surface)] hover:border-[var(--hg-primary)] text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    Choose Document
+                    Choose File
                   </button>
                 </div>
               </div>
@@ -598,10 +596,10 @@ export function LayoffVerificationSection({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs">
                     <p className="font-semibold text-[var(--hg-fg)]">
-                      Capture paper letter or screen notice via camera
+                      Take a photo of your notice
                     </p>
                     <p className="text-[11px] text-[var(--hg-muted-fg)]">
-                      Frame your notice clearly and click Capture Document Photo.
+                      Hold your notice steady and click Capture.
                     </p>
                   </div>
                   {!cameraActive ? (
@@ -621,7 +619,7 @@ export function LayoffVerificationSection({
                         className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[5px] bg-[var(--hg-primary)] text-[var(--hg-on-primary)] text-xs font-semibold cursor-pointer whitespace-nowrap"
                       >
                         <Camera className="w-3.5 h-3.5" />
-                        Capture Document Photo
+                        Capture Photo
                       </button>
                       <button
                         type="button"
@@ -655,11 +653,10 @@ export function LayoffVerificationSection({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="text-xs space-y-0.5">
                   <p className="font-semibold text-[var(--hg-fg)]">
-                    Generate a redacted severance notice placeholder
+                    Generate a sample separation notice
                   </p>
                   <p className="text-[11px] text-[var(--hg-muted-fg)]">
-                    Creates a clean sample separation notice using your profile name, MNC employer,
-                    and Last Working Day to preview and test verification.
+                    Uses your name, former company, and last working day for a quick preview.
                   </p>
                 </div>
                 <button
@@ -726,7 +723,7 @@ export function LayoffVerificationSection({
               onClick={() => submitVerification('attestation')}
               className="px-4 py-2 rounded-[5px] border border-[var(--hg-border)] bg-[var(--hg-bg)] hover:border-[var(--hg-primary)] text-xs font-semibold text-[var(--hg-fg)] disabled:opacity-50 cursor-pointer whitespace-nowrap"
             >
-              Confirm Severance Status (+20 pts)
+              Confirm Status (+20 pts)
             </button>
 
             <button
@@ -739,7 +736,7 @@ export function LayoffVerificationSection({
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>
-                {submitting ? 'Verifying...' : 'Submit Document & Boost Score (+40 pts)'}
+                {submitting ? 'Verifying...' : 'Verify Document (+40 pts)'}
               </span>
             </button>
           </div>

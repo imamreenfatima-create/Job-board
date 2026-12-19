@@ -4,6 +4,7 @@ import { useToast } from '../context/ToastContext';
 import { callRpc } from '../lib/api';
 import { RollingNumber, SectionHeader } from '../components/ui/EditorialPrimitives';
 import { GoogleSheetsSyncCard } from '../components/GoogleSheetsSyncCard';
+import { InterviewMetricsPanel, type InterviewMetricsData } from '../components/InterviewMetricsPanel';
 import type {
   AuditLogEntry,
   EmailLogEntry,
@@ -25,6 +26,10 @@ export type AdminTab =
 export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
   const { pushToast } = useToast();
   const [stats, setStats] = useState<any>(null);
+  const [interviewMetrics, setInterviewMetrics] = useState<InterviewMetricsData | null>(null);
+  const [jobsFilterOptions, setJobsFilterOptions] = useState<{ id: string; title: string }[]>([]);
+  const [metricsJobId, setMetricsJobId] = useState('');
+  const [loadingMetricsFilter, setLoadingMetricsFilter] = useState(false);
   const [users, setUsers] = useState<(User & { creditBalance?: number })[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [queries, setQueries] = useState<SupportQuery[]>([]);
@@ -37,11 +42,18 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
   const [staleCandidates, setStaleCandidates] = useState<any[]>([]);
   const [runningReminders, setRunningReminders] = useState(false);
 
-  const loadData = async () => {
+  const loadData = async (jobFilterOverride?: string) => {
     try {
       if (activeTab === 'overview') {
-        const res = await callRpc('admin.overview');
+        const effectiveJob = jobFilterOverride !== undefined ? jobFilterOverride : metricsJobId;
+        const res = await callRpc<{
+          stats: any;
+          interviewMetrics?: InterviewMetricsData;
+          jobsFilterOptions?: { id: string; title: string }[];
+        }>('admin.overview', effectiveJob ? { jobId: effectiveJob } : {});
         setStats(res.stats);
+        setInterviewMetrics(res.interviewMetrics || null);
+        setJobsFilterOptions(res.jobsFilterOptions || []);
       } else if (activeTab === 'users') {
         const res = await callRpc('admin.users.list');
         setUsers(res.users);
@@ -71,6 +83,16 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
     }
   };
 
+  const handleMetricsJobChange = async (jobId: string) => {
+    setMetricsJobId(jobId);
+    setLoadingMetricsFilter(true);
+    try {
+      await loadData(jobId);
+    } finally {
+      setLoadingMetricsFilter(false);
+    }
+  };
+
   useEffect(() => {
     loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -94,7 +116,7 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `hirexo-${tableName.toLowerCase()}.csv`;
+    a.download = `hireginie-${tableName.toLowerCase()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -105,8 +127,8 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
         <>
           <SectionHeader
             index="01"
-            title="Platform Administration Overview"
-            subtitle="Cross-tenant user volume, live mandates, message throughput, and open support tickets."
+            title="Admin Overview"
+            subtitle="Platform totals, hiring analytics, and Google Sheets database sync."
           />
           {stats && (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -125,7 +147,7 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
                 </p>
               </div>
               <div className="rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-5">
-                <p className="text-xs text-[var(--hg-muted-fg)]">Applications & Messages</p>
+                <p className="text-xs text-[var(--hg-muted-fg)]">Applications &amp; Messages</p>
                 <RollingNumber value={stats.totalApplications} className="text-3xl font-semibold mt-1 block" />
                 <p className="text-xs text-[var(--hg-muted-fg)] mt-1">
                   {stats.totalMessages} messages exchanged
@@ -138,6 +160,17 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
               </div>
             </div>
           )}
+
+          {interviewMetrics && (
+            <InterviewMetricsPanel
+              metrics={interviewMetrics}
+              jobOptions={jobsFilterOptions}
+              selectedJobId={metricsJobId}
+              loadingFilter={loadingMetricsFilter}
+              onSelectJobId={handleMetricsJobChange}
+            />
+          )}
+
           <GoogleSheetsSyncCard />
         </>
       )}
@@ -147,7 +180,7 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
           <SectionHeader
             index="02"
             title="User Management & Credits"
-            subtitle="Activate or suspend accounts and allocate recruiter premium job credits."
+            subtitle="Manage user accounts and recruiter credits."
           />
           <div className="rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -213,8 +246,8 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
         <>
           <SectionHeader
             index="03"
-            title="Global Job Moderation"
-            subtitle="Inspect consent records and moderate live, paused, or closed postings."
+            title="Job Moderation"
+            subtitle="Review and moderate live, paused, or closed jobs."
           />
           <div className="rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -271,8 +304,8 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
         <>
           <SectionHeader
             index="04"
-            title="Support Queries Inbox"
-            subtitle="Respond to user tickets and resolve credit or account requests."
+            title="Support Inbox"
+            subtitle="Reply to user support tickets."
           />
           <div className="rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] divide-y divide-[var(--hg-border)]">
             {queries.map((q) => (
@@ -321,8 +354,8 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
         <>
           <SectionHeader
             index="05"
-            title="Security & Operations Audit Log"
-            subtitle="Immutable trail of authentication, consent verification, and moderation mutations."
+            title="Audit Log"
+            subtitle="Recent login, consent, and moderation activity."
           />
           <div className="rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -357,8 +390,8 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
         <>
           <SectionHeader
             index="06"
-            title="Global System Settings"
-            subtitle="Configure demo mode availability, AI assistant toggle, and default recruiter credits."
+            title="System Settings"
+            subtitle="Configure demo mode, AI tools, and reminder emails."
           />
           <div className="rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-6 space-y-5 max-w-2xl">
             <label className="flex items-center justify-between text-sm cursor-pointer">
@@ -415,6 +448,15 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
                 }
                 className="w-32 px-3 py-2 text-sm rounded-[3px] border border-[var(--hg-border)] bg-[var(--hg-bg)] font-mono-tabular"
               />
+            </div>
+            <div className="border-t border-[var(--hg-border)] pt-4 space-y-1">
+              <p className="text-xs font-semibold text-[var(--hg-fg)]">Admin Sign-In Access</p>
+              <p className="text-xs text-[var(--hg-muted-fg)]">
+                Public login shows Candidate &amp; Recruiter sign-in only. Admin login is available at{' '}
+                <span className="font-mono-tabular text-[var(--hg-fg)]">/admin</span> for{' '}
+                <span className="font-mono-tabular text-[var(--hg-fg)]">{settings.admin_emails}</span>{' '}
+                (or via Google Sign-In with that email).
+              </p>
             </div>
             <div className="flex items-center justify-between border-t border-[var(--hg-border)] pt-4">
               <button
@@ -526,8 +568,8 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
         <>
           <SectionHeader
             index="07"
-            title="Raw Table Explorer & CSV Export"
-            subtitle="Inspect underlying schema tables and download CSV snapshots."
+            title="Database & CSV Export"
+            subtitle="Inspect platform tables and export CSV snapshots."
             action={
               <button
                 type="button"

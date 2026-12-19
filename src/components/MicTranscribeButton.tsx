@@ -197,11 +197,11 @@ export function MicTranscribeButton({
       onClick={recording ? stopRecording : startRecording}
       title={recording ? 'Listening (auto-stops on pause)' : 'Auto Voice Input'}
       aria-label={recording ? 'Stop recording' : 'Dictate with microphone'}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-[3px] border transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 ${
+      className={`inline-flex items-center justify-center gap-1.5 rounded-[8px] border transition-all cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0 ${
         recording
           ? 'border-[var(--hg-danger)] bg-[var(--hg-danger-soft)] text-[var(--hg-danger)]'
-          : 'border-[var(--hg-border)] bg-[var(--hg-bg)] text-[var(--hg-muted-fg)] hover:text-[var(--hg-fg)] hover:border-[var(--hg-accent)]'
-      } ${label ? 'px-2.5 h-8 text-xs font-medium' : 'w-8 h-8'} ${className}`}
+          : 'soft-slate-btn'
+      } ${label ? 'px-3 h-8 text-xs font-semibold' : 'w-8 h-8'} ${className}`}
     >
       {transcribing ? (
         <Loader2 className="w-3.5 h-3.5 animate-spin text-[var(--hg-accent)]" />

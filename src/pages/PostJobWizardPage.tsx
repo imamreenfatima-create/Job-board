@@ -1467,42 +1467,39 @@ export function PostJobWizardPage({
                     />
                   </div>
 
-                  {/* Posting Type & Credits */}
+                  {/* Posting Type (Free during launch) */}
                   <div className="border-t border-[var(--hg-border)] pt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <button
                       type="button"
                       onClick={() => setPostingType('standard')}
                       className={`text-left p-4 rounded-[8px] border cursor-pointer ${
                         postingType === 'standard'
-                          ? 'border-[var(--hg-primary)] bg-[var(--hg-muted)]'
+                          ? 'border-[var(--hg-primary)] bg-[var(--hg-primary-soft)]/50'
                           : 'border-[var(--hg-border)] bg-[var(--hg-bg)]'
                       }`}
                     >
                       <p className="text-sm font-semibold">Standard Posting (Free)</p>
                       <p className="text-xs text-[var(--hg-muted-fg)] mt-0.5">
-                        Listed in curated feed and nearby commute map.
+                        Listed in the main job feed and nearby commute map.
                       </p>
                     </button>
                     <button
                       type="button"
-                      disabled={creditBalance < 1}
                       onClick={() => setPostingType('premium')}
-                      className={`text-left p-4 rounded-[8px] border cursor-pointer disabled:opacity-50 ${
+                      className={`text-left p-4 rounded-[8px] border cursor-pointer ${
                         postingType === 'premium'
                           ? 'border-[var(--hg-accent)] bg-[var(--hg-accent-soft)]'
                           : 'border-[var(--hg-border)] bg-[var(--hg-bg)]'
                       }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <p className="text-sm font-semibold">Featured Premium (1 Credit)</p>
-                        <span className="font-mono-tabular text-xs font-semibold text-[var(--hg-accent)]">
-                          {creditBalance} left
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-semibold">Featured Listing (Free)</p>
+                        <span className="font-mono-tabular text-[11px] font-semibold text-[var(--hg-accent)]">
+                          Free for now
                         </span>
                       </div>
                       <p className="text-xs text-[var(--hg-muted-fg)] mt-0.5">
-                        {creditBalance > 0
-                          ? 'Pinned ranking above standard listings.'
-                          : 'Zero credits remaining — post as Standard or request credits.'}
+                        Higher visibility above standard listings during launch.
                       </p>
                     </button>
                   </div>
@@ -1734,7 +1731,7 @@ export function PostJobWizardPage({
                       className="mt-0.5"
                     />
                     <span>
-                      <strong>Mandatory Authorization & Compliance Consent:</strong> I confirm this mandate represents an active, authorized hiring requirement, all compensation and role disclosures comply with Hirexo fairness standards, and candidate screening data will be reviewed solely for recruitment purposes.
+                      <strong>Mandatory Authorization & Compliance Consent:</strong> I confirm this mandate represents an active, authorized hiring requirement, all compensation and role disclosures comply with Hireginie Job Board fairness standards, and candidate screening data will be reviewed solely for recruitment purposes.
                     </span>
                   </label>
                 </div>

@@ -82,11 +82,11 @@ function CommuteCircle({
       map,
       center,
       radius: radiusMeters,
-      strokeColor: '#A87A2C',
-      strokeOpacity: 0.75,
+      strokeColor: '#2E568A',
+      strokeOpacity: 0.72,
       strokeWeight: 2,
-      fillColor: '#A87A2C',
-      fillOpacity: 0.08,
+      fillColor: '#2E568A',
+      fillOpacity: 0.09,
       clickable: false,
     });
     circleRef.current = circle;
@@ -152,7 +152,7 @@ function RouteRenderer({
 
         const createdPolylines = route.createPolylines({
           polylineOptions: {
-            strokeColor: '#101A2B',
+            strokeColor: '#2E568A',
             strokeOpacity: 0.9,
             strokeWeight: 4,
           },
@@ -307,7 +307,7 @@ function JobPinMarker({
         title={job.title}
       >
         <Pin
-          background={isSelected ? '#C8232C' : '#A87A2C'}
+          background={isSelected ? '#D13D4B' : '#2E568A'}
           borderColor="#FFFFFF"
           glyphColor="#FFFFFF"
           scale={isSelected ? 1.25 : 1.0}
@@ -316,7 +316,7 @@ function JobPinMarker({
       {isInfoOpen && marker && (
         <InfoWindow anchor={marker} maxWidth={260} onCloseClick={onCloseInfo}>
           <div className="p-1 text-slate-900 space-y-1.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-700">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#2E568A]">
               {job.companyName} · {job.workMode}
             </p>
             <p className="text-sm font-semibold leading-snug">{job.title}</p>
@@ -326,9 +326,9 @@ function JobPinMarker({
             <button
               type="button"
               onClick={onOpenModal}
-              className="mt-1 px-2.5 py-1 rounded bg-slate-900 text-white text-xs font-semibold cursor-pointer"
+              className="mt-1 px-3 py-1.5 rounded-[6px] fancy-gradient-btn text-xs font-semibold cursor-pointer"
             >
-              View & Apply
+              View &amp; Apply
             </button>
           </div>
         </InfoWindow>
@@ -546,8 +546,8 @@ export function NearbyExplorerPage({
     <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-8 space-y-6">
       <SectionHeader
         index="02"
-        title="Nearby Commute Explorer"
-        subtitle="Inspect Google Maps distance rings, live route lines, and grounded neighborhood insights before submitting an application."
+        title="Neighborhood Jobs Explorer"
+        subtitle="Pick your area and commute limit to find nearby jobs."
       />
 
       {/* Controls Bar */}
@@ -585,7 +585,7 @@ export function NearbyExplorerPage({
             type="button"
             disabled={locating}
             onClick={handleUseGeolocation}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[3px] border border-[var(--hg-border)] hover:border-[var(--hg-accent)] text-xs font-semibold cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[8px] soft-slate-btn text-xs font-semibold cursor-pointer disabled:opacity-50"
           >
             <LocateFixed className={`w-3.5 h-3.5 ${locating ? 'animate-spin' : ''}`} />
             {locating ? 'Locating...' : 'Use My Location'}
@@ -639,17 +639,17 @@ export function NearbyExplorerPage({
       </div>
 
       {/* Aggregated Commute Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 rounded-[14px] border border-[var(--hg-band-border)] bg-[var(--hg-band)] p-5 shadow-sm">
         <div>
-          <p className="text-xs text-[var(--hg-muted-fg)]">Roles Within {radiusKm} km</p>
-          <RollingNumber value={jobs.length} className="text-2xl font-semibold" />
+          <p className="text-xs text-[var(--hg-band-muted)]">Roles Within {radiusKm} km</p>
+          <RollingNumber value={jobs.length} className="text-2xl font-semibold text-[var(--hg-band-fg)]" />
         </div>
-        <div className="sm:border-l border-[var(--hg-border)] sm:pl-4">
-          <p className="text-xs text-[var(--hg-muted-fg)]">Average Est. Commute</p>
-          <RollingNumber value={avgCommute} suffix=" min" className="text-2xl font-semibold" />
+        <div className="sm:border-l border-[var(--hg-band-border)] sm:pl-5">
+          <p className="text-xs text-[var(--hg-band-muted)]">Average Est. Commute</p>
+          <RollingNumber value={avgCommute} suffix=" min" className="text-2xl font-semibold text-[var(--hg-band-fg)]" />
         </div>
-        <div className="sm:border-l border-[var(--hg-border)] sm:pl-4">
-          <p className="text-xs text-[var(--hg-muted-fg)]">Selected Route ({mode})</p>
+        <div className="sm:border-l border-[var(--hg-band-border)] sm:pl-5">
+          <p className="text-xs text-[var(--hg-band-muted)]">Selected Route ({mode})</p>
           <p className="font-mono-tabular text-sm font-semibold truncate mt-1">
             {selectedJob
               ? routeMeta
@@ -717,9 +717,9 @@ export function NearbyExplorerPage({
                         e.stopPropagation();
                         onSelectJob(j);
                       }}
-                      className="px-3 py-1 rounded-[3px] bg-[var(--hg-primary)] text-[var(--hg-on-primary)] text-xs font-semibold cursor-pointer"
+                      className="px-3.5 py-1.5 rounded-[7px] fancy-gradient-btn text-xs font-semibold cursor-pointer"
                     >
-                      View & Apply
+                      View &amp; Apply
                     </button>
                   </div>
                 </div>
@@ -772,9 +772,9 @@ export function NearbyExplorerPage({
                   title={`Starting Point: ${origin.label}`}
                 >
                   <Pin
-                    background="#101A2B"
+                    background="#162E4D"
                     borderColor="#FFFFFF"
-                    glyphColor="#A87A2C"
+                    glyphColor="#F47C87"
                     scale={1.15}
                   />
                 </AdvancedMarker>
@@ -816,41 +816,49 @@ export function NearbyExplorerPage({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <p className="font-mono-tabular text-[11px] uppercase tracking-wider text-[var(--hg-accent)]">
-              Google Maps Grounding · Local Intelligence
+              Area Insights
             </p>
             <h3 className="font-serif-display text-xl font-semibold text-[var(--hg-fg)] mt-0.5">
-              Area & Commute Insights around {targetArea}
+              Around {targetArea}
             </h3>
             <p className="text-xs text-[var(--hg-muted-fg)] mt-1">
-              Ask Gemini with live Google Maps grounding about nearby metro stations, cafes,
-              coworking hubs, or commute corridors.
+              Check nearby metro stops, cafes, and traffic before applying.
             </p>
           </div>
           <button
             type="button"
             disabled={groundingLoading}
             onClick={() => handleMapsGrounding()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[3px] bg-[var(--hg-primary)] text-[var(--hg-on-primary)] text-xs font-semibold hover:bg-[var(--hg-primary-hover)] disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[8px] fancy-gradient-btn text-xs font-semibold disabled:opacity-50 cursor-pointer"
           >
-            <Sparkles className="w-3.5 h-3.5 text-[var(--hg-accent)]" />
+            <Sparkles className="w-3.5 h-3.5" />
             {groundingLoading ? 'Checking Google Maps...' : 'Explore Area'}
           </button>
         </div>
 
         <div className="flex flex-wrap gap-2">
           {[
-            `Closest metro stations and bus corridors near ${targetArea}`,
-            `Best coffee shops and quiet coworking spots near ${targetArea}`,
-            `Traffic patterns and residential neighborhoods within 20 min of ${targetArea}`,
+            {
+              label: 'Metro & Bus Routes',
+              query: `Closest metro stations and bus corridors near ${targetArea}`,
+            },
+            {
+              label: 'Cafes & Coworking',
+              query: `Best coffee shops and quiet coworking spots near ${targetArea}`,
+            },
+            {
+              label: 'Traffic & Area Info',
+              query: `Traffic patterns and residential neighborhoods within 20 min of ${targetArea}`,
+            },
           ].map((preset) => (
             <button
-              key={preset}
+              key={preset.label}
               type="button"
               disabled={groundingLoading}
-              onClick={() => handleMapsGrounding(preset)}
-              className="px-3 py-1.5 rounded-[3px] border border-[var(--hg-border)] bg-[var(--hg-bg)] hover:border-[var(--hg-accent)] text-xs text-[var(--hg-fg)] transition-colors cursor-pointer"
+              onClick={() => handleMapsGrounding(preset.query)}
+              className="px-3.5 py-1.5 rounded-[7px] soft-slate-btn text-xs font-semibold cursor-pointer"
             >
-              {preset}
+              {preset.label}
             </button>
           ))}
         </div>
@@ -867,12 +875,12 @@ export function NearbyExplorerPage({
             value={groundingQuery}
             onChange={(e) => setGroundingQuery(e.target.value)}
             placeholder={`Ask about transit, gyms, cafes, or landmarks near ${targetArea}...`}
-            className="flex-1 px-3 py-2 text-sm rounded-[3px] border border-[var(--hg-border)] bg-[var(--hg-bg)] text-[var(--hg-fg)]"
+            className="flex-1 px-3 py-2 text-sm rounded-[7px] border border-[var(--hg-border)] bg-[var(--hg-bg)] text-[var(--hg-fg)]"
           />
           <button
             type="submit"
             disabled={groundingLoading}
-            className="px-4 py-2 rounded-[3px] border border-[var(--hg-border)] hover:border-[var(--hg-accent)] text-xs font-semibold cursor-pointer"
+            className="px-4 py-2 rounded-[8px] soft-slate-btn text-xs font-semibold cursor-pointer"
           >
             Ask Maps AI
           </button>

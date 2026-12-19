@@ -63,13 +63,13 @@ export function exportCandidateProfilePdf(
   const bottomLimit = pageHeight - 18;
 
   const COLORS = {
-    ink: [24, 24, 27] as const,
+    ink: [20, 20, 22] as const,
     muted: [82, 82, 91] as const,
-    accent: [180, 83, 42] as const,
+    accent: [63, 63, 70] as const,
     border: [228, 228, 231] as const,
-    warmBg: [250, 247, 245] as const,
-    warmBorder: [228, 215, 207] as const,
-    softBg: [247, 247, 248] as const,
+    warmBg: [247, 247, 248] as const,
+    warmBorder: [228, 228, 231] as const,
+    softBg: [239, 239, 242] as const,
   };
 
   let y = 16;
@@ -81,7 +81,7 @@ export function exportCandidateProfilePdf(
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(8);
       doc.setTextColor(...COLORS.accent);
-      doc.text('HIREXO · CANDIDATE PROFILE DOSSIER', marginX, 11);
+      doc.text('HIREGINIE JOB BOARD · CANDIDATE PROFILE DOSSIER', marginX, 11);
       doc.setFont('helvetica', 'normal');
       doc.setTextColor(...COLORS.muted);
       doc.text(sanitizePdfText(profile.fullName), pageWidth - marginX, 11, {
@@ -144,7 +144,7 @@ export function exportCandidateProfilePdf(
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(8.5);
   doc.setTextColor(...COLORS.accent);
-  doc.text('HIREXO · CANDIDATE PROFILE DOSSIER', marginX, y);
+  doc.text('HIREGINIE JOB BOARD · CANDIDATE PROFILE DOSSIER', marginX, y);
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
@@ -537,7 +537,7 @@ export function exportCandidateProfilePdf(
     doc.setFontSize(7.8);
     doc.setTextColor(...COLORS.muted);
     doc.text(
-      'Generated via Hirexo · Confidential Candidate Dossier for Review & Stakeholder Sharing',
+      'Generated via Hireginie Job Board · Confidential Candidate Dossier for Review & Stakeholder Sharing',
       marginX,
       pageHeight - 8.5
     );

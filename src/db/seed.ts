@@ -519,11 +519,20 @@ async function runSeedPass(forceReset: boolean): Promise<void> {
           .from(settings)
           .where(eq(settings.id, 'global'))
           .limit(1);
-        if (setRow && setRow.adminEmails.toLowerCase().includes('imamreenfatima@gmail.com')) {
+        if (
+          setRow &&
+          (setRow.adminEmails.toLowerCase().includes('imamreenfatima@gmail.com') ||
+            setRow.adminEmails.toLowerCase().includes('admin@hirexo.io'))
+        ) {
           const cleaned = setRow.adminEmails
             .split(',')
             .map((e) => e.trim())
-            .filter((e) => e && e.toLowerCase() !== 'imamreenfatima@gmail.com');
+            .filter(
+              (e) =>
+                e &&
+                e.toLowerCase() !== 'imamreenfatima@gmail.com' &&
+                e.toLowerCase() !== 'admin@hirexo.io'
+            );
           if (!cleaned.some((e) => e.toLowerCase() === 'amreen.fatima@hireginie.com')) {
             cleaned.unshift('amreen.fatima@hireginie.com');
           }
@@ -589,7 +598,7 @@ async function runSeedPass(forceReset: boolean): Promise<void> {
         .insert(settings)
         .values({
           id: 'global',
-          adminEmails: 'amreen.fatima@hireginie.com,admin@hirexo.io',
+          adminEmails: 'amreen.fatima@hireginie.com',
           adminPasswordHash: '',
           demoMode: true,
           premiumCreditsDefault: 5,

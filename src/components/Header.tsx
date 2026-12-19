@@ -92,10 +92,10 @@ export function Header({
     user?.role === 'admin' || user?.email?.toLowerCase() === 'amreen.fatima@hireginie.com';
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[var(--hg-border)] bg-[var(--hg-bg)]/95 backdrop-blur-sm">
+    <header className="sticky top-0 z-30 border-b border-[var(--hg-border)] bg-[var(--hg-surface)]/88 backdrop-blur-md">
       {/* Main Bar */}
-      <div className="max-w-[1360px] mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
-        <div className="shrink-0">
+      <div className="max-w-[1360px] mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4 min-w-0">
+        <div className="shrink-0 min-w-0">
           <Logo onClick={() => onNavigate(navItems[0]?.id || 'discover')} />
         </div>
 
@@ -145,10 +145,10 @@ export function Header({
                     type="button"
                     disabled={switchingRole}
                     onClick={() => handleRoleSwitch(r)}
-                    className={`px-2 py-1 text-[11px] font-semibold capitalize rounded-[3px] transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`px-2.5 py-1 text-[11px] font-semibold capitalize rounded-[5px] transition-all cursor-pointer whitespace-nowrap ${
                       user.role === r
-                        ? 'bg-[var(--hg-primary)] text-[var(--hg-on-primary)]'
-                        : 'text-[var(--hg-muted-fg)] hover:text-[var(--hg-fg)]'
+                        ? 'fancy-gradient-btn'
+                        : 'text-[var(--hg-muted-fg)] hover:text-[var(--hg-fg)] hover:bg-[var(--hg-accent-soft)]/70'
                     }`}
                   >
                     {r}
@@ -162,7 +162,7 @@ export function Header({
             type="button"
             onClick={onOpenInbox}
             aria-label="Open Quick Inbox"
-            className="relative inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-[4px] border border-[var(--hg-border)] bg-[var(--hg-surface)] text-[var(--hg-fg)] hover:border-[var(--hg-primary)] transition-colors cursor-pointer shrink-0"
+            className="relative inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-[8px] border border-[var(--hg-border)] bg-[var(--hg-surface)] text-[var(--hg-fg)] hover:border-[var(--hg-accent)] hover:bg-[var(--hg-accent-soft)]/60 transition-colors cursor-pointer shrink-0"
           >
             <Mail className="w-4 h-4" />
             {unreadInboxCount > 0 && (
@@ -180,7 +180,7 @@ export function Header({
                 if (!notifOpen) loadNotifications();
               }}
               aria-label="Notifications"
-              className="relative inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-[4px] border border-[var(--hg-border)] bg-[var(--hg-surface)] text-[var(--hg-fg)] hover:border-[var(--hg-primary)] transition-colors cursor-pointer"
+              className="relative inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-[8px] border border-[var(--hg-border)] bg-[var(--hg-surface)] text-[var(--hg-fg)] hover:border-[var(--hg-accent)] hover:bg-[var(--hg-accent-soft)]/60 transition-colors cursor-pointer"
             >
               <Bell className="w-4 h-4" />
               {totalNotifBadge > 0 && (
@@ -257,7 +257,7 @@ export function Header({
             type="button"
             onClick={toggleTheme}
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-[4px] border border-[var(--hg-border)] bg-[var(--hg-surface)] text-[var(--hg-fg)] hover:border-[var(--hg-primary)] transition-colors cursor-pointer shrink-0"
+            className="inline-flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-[8px] border border-[var(--hg-border)] bg-[var(--hg-surface)] text-[var(--hg-fg)] hover:border-[var(--hg-accent)] hover:bg-[var(--hg-accent-soft)]/60 transition-colors cursor-pointer shrink-0"
           >
             {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
@@ -266,7 +266,7 @@ export function Header({
             <button
               type="button"
               onClick={primaryAction.onClick}
-              className="inline-flex items-center px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-[4px] fancy-gradient-btn text-[11px] sm:text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              className="hidden sm:inline-flex items-center px-3 sm:px-4 py-1.5 sm:py-2 rounded-[8px] fancy-gradient-btn text-[11px] sm:text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
               {primaryAction.label}
             </button>
@@ -277,7 +277,7 @@ export function Header({
             onClick={logout}
             title={`Sign out (${user?.name})`}
             aria-label="Sign out"
-            className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 h-8 sm:h-9 rounded-[4px] border border-[var(--hg-border)] bg-[var(--hg-surface)] text-xs font-medium text-[var(--hg-muted-fg)] hover:text-[var(--hg-fg)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 h-8 sm:h-9 rounded-[8px] border border-[var(--hg-border)] bg-[var(--hg-surface)] text-xs font-medium text-[var(--hg-muted-fg)] hover:text-[var(--hg-fg)] hover:border-[var(--hg-accent)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span className="hidden md:inline">Sign out</span>
@@ -285,10 +285,13 @@ export function Header({
         </div>
       </div>
 
-      {/* Mobile & Tablet Clean Tab Bar (always visible, zero hamburger hide, zero horizontal clipping) */}
+      {/* Mobile & Tablet Clean Tab Bar (always visible, zero horizontal clipping) */}
       <div className="lg:hidden border-t border-[var(--hg-border)] bg-[var(--hg-surface)]/95 px-2 sm:px-6">
-        <div className="max-w-[1360px] mx-auto flex items-center justify-between gap-2 overflow-x-auto no-scrollbar py-1">
-          <nav aria-label="Mobile & tablet navigation" className="flex items-center gap-1 sm:gap-3">
+        <div className="max-w-[1360px] mx-auto flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 py-1.5">
+          <nav
+            aria-label="Mobile & tablet navigation"
+            className="flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0"
+          >
             {navItems.map((item) => {
               const isActive = activeView === item.id;
               return (
@@ -296,7 +299,7 @@ export function Header({
                   key={item.id}
                   type="button"
                   onClick={() => onNavigate(item.id)}
-                  className={`relative px-2.5 py-1.5 text-xs sm:text-[13px] font-medium whitespace-nowrap rounded-[4px] transition-colors cursor-pointer ${
+                  className={`relative px-2.5 py-1.5 text-xs sm:text-[13px] font-medium whitespace-nowrap rounded-[6px] transition-colors cursor-pointer shrink-0 ${
                     isActive
                       ? 'text-[var(--hg-primary)] bg-[var(--hg-primary-soft)] font-semibold'
                       : 'text-[var(--hg-muted-fg)] hover:text-[var(--hg-fg)]'
@@ -308,24 +311,37 @@ export function Header({
             })}
           </nav>
 
-          {demoMode && user && (
-            <div className="sm:hidden inline-flex items-center p-0.5 rounded-[4px] border border-[var(--hg-border)] bg-[var(--hg-bg)] shrink-0">
-              {(['candidate', 'recruiter', ...(showAdminSwitch ? ['admin'] : [])] as UserRole[]).map(
-                (r) => (
-                  <button
-                    key={r}
-                    type="button"
-                    disabled={switchingRole}
-                    onClick={() => handleRoleSwitch(r)}
-                    className={`px-1.5 py-0.5 text-[10px] font-semibold capitalize rounded-[3px] cursor-pointer ${
-                      user.role === r
-                        ? 'bg-[var(--hg-primary)] text-[var(--hg-on-primary)]'
-                        : 'text-[var(--hg-muted-fg)]'
-                    }`}
-                  >
-                    {r}
-                  </button>
-                )
+          {(primaryAction || (demoMode && user)) && (
+            <div className="sm:hidden flex items-center justify-between gap-2 pt-1 border-t border-[var(--hg-border)]/70">
+              {demoMode && user && (
+                <div className="inline-flex items-center p-0.5 rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-bg)] shrink-0">
+                  {(['candidate', 'recruiter', ...(showAdminSwitch ? ['admin'] : [])] as UserRole[]).map(
+                    (r) => (
+                      <button
+                        key={r}
+                        type="button"
+                        disabled={switchingRole}
+                        onClick={() => handleRoleSwitch(r)}
+                        className={`px-2 py-0.5 text-[10px] font-semibold capitalize rounded-[4px] cursor-pointer ${
+                          user.role === r
+                            ? 'fancy-gradient-btn'
+                            : 'text-[var(--hg-muted-fg)]'
+                        }`}
+                      >
+                        {r}
+                      </button>
+                    )
+                  )}
+                </div>
+              )}
+              {primaryAction && (
+                <button
+                  type="button"
+                  onClick={primaryAction.onClick}
+                  className="inline-flex items-center px-3 py-1 rounded-[6px] fancy-gradient-btn text-[11px] font-semibold whitespace-nowrap shrink-0 cursor-pointer ml-auto"
+                >
+                  {primaryAction.label}
+                </button>
               )}
             </div>
           )}
