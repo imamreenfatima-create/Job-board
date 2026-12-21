@@ -10,6 +10,7 @@ export interface User {
   avatarUrl?: string;
   companyId?: string;
   createdAt: string;
+  leftAt?: string;
   lastSeenAt: string;
 }
 
@@ -400,6 +401,9 @@ export interface SystemSettings {
   assistant_enabled: boolean;
   email_alerts_enabled: boolean;
   llm_provider: string;
+  admin_mfa_configured?: boolean;
+  admin_mfa_q1?: string;
+  admin_mfa_q2?: string;
 }
 
 export interface EmailLogEntry {

@@ -1,10 +1,19 @@
 import { useEffect, useState } from 'react';
-import { Download, MailCheck, RotateCcw } from 'lucide-react';
+import { Calendar, Download, FileSpreadsheet, Lock, MailCheck, RotateCcw, ShieldCheck } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
-import { callRpc } from '../lib/api';
+import {
+  callRpc,
+  downloadAdminAllDataExcel,
+  downloadAdminAuditExcel,
+  downloadAdminRawCsv,
+  fetchAdminMfaStatus,
+  setupAdminMfa,
+  type AdminMfaStatus,
+} from '../lib/api';
 import { RollingNumber, SectionHeader } from '../components/ui/EditorialPrimitives';
 import { GoogleSheetsSyncCard } from '../components/GoogleSheetsSyncCard';
 import { InterviewMetricsPanel, type InterviewMetricsData } from '../components/InterviewMetricsPanel';
+import { AdminMfaGateModal } from '../components/AdminMfaGateModal';
 import type {
   AuditLogEntry,
   EmailLogEntry,
@@ -35,12 +44,46 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
   const [queries, setQueries] = useState<SupportQuery[]>([]);
   const [auditLog, setAuditLog] = useState<AuditLogEntry[]>([]);
   const [settings, setSettings] = useState<SystemSettings | null>(null);
-  const [tables, setTables] = useState<Record<string, any[]>>({});
-  const [selectedTable, setSelectedTable] = useState('Users');
+  const [tableCounts, setTableCounts] = useState<Record<string, number>>({});
   const [replyDraft, setReplyDraft] = useState<Record<string, string>>({});
   const [emailLogsList, setEmailLogsList] = useState<EmailLogEntry[]>([]);
   const [staleCandidates, setStaleCandidates] = useState<any[]>([]);
   const [runningReminders, setRunningReminders] = useState(false);
+
+  // Audit Log date filters
+  const [auditFromDate, setAuditFromDate] = useState('');
+  const [auditToDate, setAuditToDate] = useState('');
+  const [auditDateField, setAuditDateField] = useState<'all' | 'activity' | 'joined' | 'left'>('all');
+
+  // Admin 2-question MFA export gate
+  const [mfaStatus, setMfaStatus] = useState<AdminMfaStatus | null>(null);
+  const [mfaToken, setMfaToken] = useState<string>('');
+  const [mfaModalOpen, setMfaModalOpen] = useState(false);
+  const [pendingExport, setPendingExport] = useState<{
+    label: string;
+    run: (token: string) => Promise<void>;
+  } | null>(null);
+  const [exporting, setExporting] = useState(false);
+
+  // MFA settings editor state
+  const [curMfaA1, setCurMfaA1] = useState('');
+  const [curMfaA2, setCurMfaA2] = useState('');
+  const [newMfaQ1, setNewMfaQ1] = useState('');
+  const [newMfaA1, setNewMfaA1] = useState('');
+  const [newMfaQ2, setNewMfaQ2] = useState('');
+  const [newMfaA2, setNewMfaA2] = useState('');
+  const [savingMfa, setSavingMfa] = useState(false);
+
+  const loadMfaStatus = async () => {
+    try {
+      const s = await fetchAdminMfaStatus();
+      setMfaStatus(s);
+      if (s.q1 && !newMfaQ1) setNewMfaQ1(s.q1);
+      if (s.q2 && !newMfaQ2) setNewMfaQ2(s.q2);
+    } catch {
+      // Non-fatal on initial load
+    }
+  };
 
   const loadData = async (jobFilterOverride?: string) => {
     try {
@@ -64,8 +107,13 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
         const res = await callRpc('queries.list');
         setQueries(res.queries);
       } else if (activeTab === 'audit') {
-        const res = await callRpc('admin.audit.list');
-        setAuditLog(res.auditLog);
+        const [audRes, usrRes] = await Promise.all([
+          callRpc('admin.audit.list'),
+          callRpc('admin.users.list'),
+        ]);
+        setAuditLog(audRes.auditLog);
+        setUsers(usrRes.users || []);
+        await loadMfaStatus();
       } else if (activeTab === 'settings') {
         const [setRes, logRes] = await Promise.all([
           callRpc('admin.settings.get'),
@@ -74,9 +122,11 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
         setSettings(setRes.settings);
         setEmailLogsList(logRes.emailLogs || []);
         setStaleCandidates(logRes.staleCandidates || []);
+        await loadMfaStatus();
       } else if (activeTab === 'raw') {
-        const res = await callRpc('admin.data.tables');
-        setTables(res.tables);
+        const res = await callRpc<{ counts?: Record<string, number> }>('admin.data.tables');
+        setTableCounts(res.counts || {});
+        await loadMfaStatus();
       }
     } catch (err: any) {
       pushToast({ title: err.message, variant: 'error' });
@@ -98,28 +148,81 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
 
-  const exportCsv = (tableName: string, rows: any[]) => {
-    if (!rows.length) return;
-    const keys = Object.keys(rows[0]);
-    const csv = [
-      keys.join(','),
-      ...rows.map((r) =>
-        keys
-          .map((k) => {
-            const val = typeof r[k] === 'object' ? JSON.stringify(r[k]) : String(r[k] ?? '');
-            return `"${val.replace(/"/g, '""')}"`;
-          })
-          .join(',')
-      ),
-    ].join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `hireginie-${tableName.toLowerCase()}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const executeProtectedExport = async (
+    label: string,
+    run: (token: string) => Promise<void>
+  ) => {
+    if (mfaToken) {
+      setExporting(true);
+      try {
+        await run(mfaToken);
+        pushToast({ title: `${label} downloaded`, variant: 'success' });
+        return;
+      } catch (err: any) {
+        if (err?.status === 403 || err?.status === 401) {
+          setMfaToken('');
+        } else {
+          pushToast({ title: err?.message || 'Export failed', variant: 'error' });
+          return;
+        }
+      } finally {
+        setExporting(false);
+      }
+    }
+    await loadMfaStatus();
+    setPendingExport({ label, run });
+    setMfaModalOpen(true);
   };
+
+  const handleMfaVerified = async (token: string, updatedStatus?: AdminMfaStatus) => {
+    setMfaToken(token);
+    if (updatedStatus) setMfaStatus(updatedStatus);
+    setMfaModalOpen(false);
+    if (!pendingExport) return;
+    const action = pendingExport;
+    setPendingExport(null);
+    setExporting(true);
+    try {
+      await action.run(token);
+      pushToast({ title: `${action.label} downloaded`, variant: 'success' });
+    } catch (err: any) {
+      pushToast({ title: err?.message || 'Export failed', variant: 'error' });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const filteredAuditRows = (() => {
+    const userById = new Map(users.map((u) => [u.id, u]));
+    const userByEmail = new Map(users.map((u) => [u.email.toLowerCase(), u]));
+    const inRange = (iso?: string) => {
+      if (!auditFromDate && !auditToDate) return true;
+      if (!iso) return false;
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return false;
+      const day = d.toISOString().slice(0, 10);
+      if (auditFromDate && day < auditFromDate) return false;
+      if (auditToDate && day > auditToDate) return false;
+      return true;
+    };
+    return auditLog.filter((entry) => {
+      const actor =
+        userById.get(entry.actorId) || userByEmail.get(entry.actorEmail.toLowerCase());
+      if (!auditFromDate && !auditToDate) return true;
+      if (auditDateField === 'activity') return inRange(entry.createdAt);
+      if (auditDateField === 'joined') return inRange(actor?.createdAt);
+      if (auditDateField === 'left') return inRange(actor?.leftAt);
+      return (
+        inRange(entry.createdAt) || inRange(actor?.createdAt) || inRange(actor?.leftAt)
+      );
+    });
+  })();
+
+  const userLookup = new Map<string, User>();
+  for (const u of users) {
+    userLookup.set(u.id, u);
+    userLookup.set(u.email.toLowerCase(), u);
+  }
 
   return (
     <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-8 space-y-6">
@@ -189,6 +292,8 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
                   <th className="py-3 px-4 font-semibold">User</th>
                   <th className="py-3 px-4 font-semibold">Role</th>
                   <th className="py-3 px-4 font-semibold">Status</th>
+                  <th className="py-3 px-4 font-semibold">Joined</th>
+                  <th className="py-3 px-4 font-semibold">Left / Exit</th>
                   <th className="py-3 px-4 font-semibold">Credits</th>
                   <th className="py-3 px-4 font-semibold text-right">Controls</th>
                 </tr>
@@ -202,6 +307,18 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
                     </td>
                     <td className="py-3 px-4 text-xs capitalize font-mono-tabular">{u.role}</td>
                     <td className="py-3 px-4 text-xs capitalize font-mono-tabular">{u.status}</td>
+                    <td className="py-3 px-4 text-xs font-mono-tabular whitespace-nowrap">
+                      {u.createdAt ? new Date(u.createdAt).toLocaleDateString('en-IN') : '—'}
+                    </td>
+                    <td className="py-3 px-4 text-xs font-mono-tabular whitespace-nowrap">
+                      {u.leftAt ? (
+                        <span className="text-[var(--hg-danger)] font-semibold">
+                          {new Date(u.leftAt).toLocaleDateString('en-IN')}
+                        </span>
+                      ) : (
+                        <span className="text-[var(--hg-muted-fg)]">Active</span>
+                      )}
+                    </td>
                     <td className="py-3 px-4 text-xs font-mono-tabular">
                       {u.role === 'recruiter' ? u.creditBalance ?? 0 : '—'}
                     </td>
@@ -354,32 +471,143 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
         <>
           <SectionHeader
             index="05"
-            title="Audit Log"
-            subtitle="Recent login, consent, and moderation activity."
+            title="Audit Log & Excel Tracking"
+            subtitle="Track logins, job postings, joins, and deactivated users with date filters."
+            action={
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={() =>
+                  executeProtectedExport('Audit Log Excel (.xlsx)', (token) =>
+                    downloadAdminAuditExcel(token, {
+                      fromDate: auditFromDate || undefined,
+                      toDate: auditToDate || undefined,
+                      dateField: auditDateField,
+                    })
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[6px] bg-[var(--hg-primary)] text-[var(--hg-on-primary)] text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                {exporting ? 'Exporting...' : 'Download Excel (.xlsx)'}
+              </button>
+            }
           />
+
+          <div className="rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-4 flex flex-wrap items-end gap-3">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--hg-fg)] mr-1 pb-2">
+              <Calendar className="w-3.5 h-3.5 text-[var(--hg-accent)]" />
+              Date Filter:
+            </div>
+            <div>
+              <label className="block text-[11px] text-[var(--hg-muted-fg)] mb-1">
+                Filter By
+              </label>
+              <select
+                value={auditDateField}
+                onChange={(e) =>
+                  setAuditDateField(e.target.value as 'all' | 'activity' | 'joined' | 'left')
+                }
+                className="px-3 py-1.5 text-xs rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-bg)]"
+              >
+                <option value="all">All Dates (Activity / Joined / Left)</option>
+                <option value="activity">Activity Date</option>
+                <option value="joined">Joined Date</option>
+                <option value="left">Left / Exit Date</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-[11px] text-[var(--hg-muted-fg)] mb-1">
+                From Date
+              </label>
+              <input
+                type="date"
+                value={auditFromDate}
+                onChange={(e) => setAuditFromDate(e.target.value)}
+                className="px-3 py-1.5 text-xs rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-bg)]"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] text-[var(--hg-muted-fg)] mb-1">
+                To Date
+              </label>
+              <input
+                type="date"
+                value={auditToDate}
+                onChange={(e) => setAuditToDate(e.target.value)}
+                className="px-3 py-1.5 text-xs rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-bg)]"
+              />
+            </div>
+            {(auditFromDate || auditToDate || auditDateField !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setAuditFromDate('');
+                  setAuditToDate('');
+                  setAuditDateField('all');
+                }}
+                className="px-3 py-1.5 text-xs font-semibold rounded-[6px] border border-[var(--hg-border)] text-[var(--hg-muted-fg)] hover:text-[var(--hg-fg)] cursor-pointer"
+              >
+                Clear Filters
+              </button>
+            )}
+            <span className="ml-auto text-xs font-mono-tabular text-[var(--hg-muted-fg)] pb-2">
+              {filteredAuditRows.length} matching entries · MFA protected Excel
+            </span>
+          </div>
+
           <div className="rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[var(--hg-border)] text-[var(--hg-muted-fg)]">
                 <tr>
                   <th className="py-3 px-4 font-semibold">Timestamp</th>
                   <th className="py-3 px-4 font-semibold">Actor</th>
+                  <th className="py-3 px-4 font-semibold">Joined</th>
+                  <th className="py-3 px-4 font-semibold">Left / Exit</th>
                   <th className="py-3 px-4 font-semibold">Action</th>
                   <th className="py-3 px-4 font-semibold">Detail</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--hg-border)] font-mono-tabular">
-                {auditLog.map((entry) => (
-                  <tr key={entry.id}>
-                    <td className="py-2.5 px-4 whitespace-nowrap">
-                      {new Date(entry.createdAt).toLocaleString()}
+                {filteredAuditRows.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-6 px-4 text-center text-[var(--hg-muted-fg)]">
+                      No audit entries match the selected date filter.
                     </td>
-                    <td className="py-2.5 px-4">
-                      {entry.actorEmail} ({entry.actorRole})
-                    </td>
-                    <td className="py-2.5 px-4 text-[var(--hg-accent)]">{entry.action}</td>
-                    <td className="py-2.5 px-4 font-sans">{entry.detail}</td>
                   </tr>
-                ))}
+                ) : (
+                  filteredAuditRows.map((entry) => {
+                    const actor =
+                      userLookup.get(entry.actorId) ||
+                      userLookup.get(entry.actorEmail.toLowerCase());
+                    return (
+                      <tr key={entry.id}>
+                        <td className="py-2.5 px-4 whitespace-nowrap">
+                          {new Date(entry.createdAt).toLocaleString()}
+                        </td>
+                        <td className="py-2.5 px-4">
+                          {entry.actorEmail} ({entry.actorRole})
+                        </td>
+                        <td className="py-2.5 px-4 whitespace-nowrap">
+                          {actor?.createdAt
+                            ? new Date(actor.createdAt).toLocaleDateString('en-IN')
+                            : '—'}
+                        </td>
+                        <td className="py-2.5 px-4 whitespace-nowrap">
+                          {actor?.leftAt ? (
+                            <span className="text-[var(--hg-danger)] font-semibold">
+                              {new Date(actor.leftAt).toLocaleDateString('en-IN')}
+                            </span>
+                          ) : (
+                            <span className="text-[var(--hg-muted-fg)]">Active</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-4 text-[var(--hg-accent)]">{entry.action}</td>
+                        <td className="py-2.5 px-4 font-sans">{entry.detail}</td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -561,6 +789,137 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
               </div>
             )}
           </div>
+
+          <div className="rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-6 space-y-4 max-w-2xl">
+            <div className="flex items-start gap-2.5 border-b border-[var(--hg-border)] pb-3">
+              <ShieldCheck className="w-5 h-5 text-[var(--hg-primary)] shrink-0 mt-0.5" />
+              <div>
+                <h3 className="text-base font-semibold">
+                  2-Question Export MFA Security
+                </h3>
+                <p className="text-xs text-[var(--hg-muted-fg)]">
+                  Required before downloading Raw Data CSV, Full Excel workbooks, or Audit Log Excel files.
+                  {mfaStatus?.source === 'env'
+                    ? ' Currently managed via environment variables.'
+                    : mfaStatus?.configured
+                    ? ' Status: Configured.'
+                    : ' Status: Not set up yet.'}
+                </p>
+              </div>
+            </div>
+
+            {mfaStatus?.source === 'env' ? (
+              <p className="text-xs text-[var(--hg-muted-fg)]">
+                To change your questions or answers, update <span className="font-semibold">ADMIN_MFA_Q1</span>, <span className="font-semibold">ADMIN_MFA_A1</span>, <span className="font-semibold">ADMIN_MFA_Q2</span>, and <span className="font-semibold">ADMIN_MFA_A2</span> in your server environment settings.
+              </p>
+            ) : (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setSavingMfa(true);
+                  try {
+                    const res = await setupAdminMfa(
+                      {
+                        q1: newMfaQ1.trim(),
+                        a1: newMfaA1,
+                        q2: newMfaQ2.trim(),
+                        a2: newMfaA2,
+                        currentAnswer1: curMfaA1,
+                        currentAnswer2: curMfaA2,
+                      },
+                      mfaToken || undefined
+                    );
+                    setMfaToken(res.mfaToken);
+                    setMfaStatus({ configured: true, source: 'db', q1: res.q1, q2: res.q2 });
+                    setNewMfaA1('');
+                    setNewMfaA2('');
+                    setCurMfaA1('');
+                    setCurMfaA2('');
+                    pushToast({ title: 'MFA security questions saved', variant: 'success' });
+                  } catch (err: any) {
+                    pushToast({ title: err?.message || 'Could not update MFA', variant: 'error' });
+                  } finally {
+                    setSavingMfa(false);
+                  }
+                }}
+                className="space-y-3"
+              >
+                {mfaStatus?.configured && !mfaToken && (
+                  <div className="p-3 rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-bg)] space-y-2">
+                    <p className="text-[11px] font-semibold text-[var(--hg-fg)]">
+                      Verify your current answers to update MFA:
+                    </p>
+                    <input
+                      type="password"
+                      required
+                      value={curMfaA1}
+                      onChange={(e) => setCurMfaA1(e.target.value)}
+                      placeholder={`Current Answer 1 (${mfaStatus.q1})`}
+                      className="w-full px-3 py-1.5 text-xs rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-surface)]"
+                    />
+                    <input
+                      type="password"
+                      required
+                      value={curMfaA2}
+                      onChange={(e) => setCurMfaA2(e.target.value)}
+                      placeholder={`Current Answer 2 (${mfaStatus.q2})`}
+                      className="w-full px-3 py-1.5 text-xs rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-surface)]"
+                    />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold">Security Question 1</label>
+                    <input
+                      type="text"
+                      required
+                      value={newMfaQ1}
+                      onChange={(e) => setNewMfaQ1(e.target.value)}
+                      placeholder="e.g. Who is the backbone of Hireginie?"
+                      className="w-full px-3 py-1.5 text-xs rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-bg)]"
+                    />
+                    <input
+                      type="password"
+                      required
+                      value={newMfaA1}
+                      onChange={(e) => setNewMfaA1(e.target.value)}
+                      placeholder="Answer 1"
+                      className="w-full px-3 py-1.5 text-xs rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-bg)]"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold">Security Question 2</label>
+                    <input
+                      type="text"
+                      required
+                      value={newMfaQ2}
+                      onChange={(e) => setNewMfaQ2(e.target.value)}
+                      placeholder="e.g. What is the CEO's date of birth?"
+                      className="w-full px-3 py-1.5 text-xs rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-bg)]"
+                    />
+                    <input
+                      type="password"
+                      required
+                      value={newMfaA2}
+                      onChange={(e) => setNewMfaA2(e.target.value)}
+                      placeholder="Answer 2"
+                      className="w-full px-3 py-1.5 text-xs rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-bg)]"
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={savingMfa}
+                    className="px-4 py-2 rounded-[6px] bg-[var(--hg-primary)] text-[var(--hg-on-primary)] text-xs font-semibold disabled:opacity-50 cursor-pointer"
+                  >
+                    {savingMfa ? 'Saving...' : mfaStatus?.configured ? 'Update MFA Questions' : 'Save MFA Questions'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
         </>
       )}
 
@@ -568,42 +927,89 @@ export function AdminConsolePage({ activeTab }: { activeTab: AdminTab }) {
         <>
           <SectionHeader
             index="07"
-            title="Database & CSV Export"
-            subtitle="Inspect platform tables and export CSV snapshots."
+            title="Protected Data Exports (CSV & Excel)"
+            subtitle="Raw database records are hidden from the screen. Complete 2-question MFA to download files."
             action={
               <button
                 type="button"
-                onClick={() => exportCsv(selectedTable, tables[selectedTable] || [])}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[3px] bg-[var(--hg-primary)] text-[var(--hg-on-primary)] text-xs font-semibold cursor-pointer"
+                disabled={exporting}
+                onClick={() =>
+                  executeProtectedExport('All Data Excel (.xlsx)', (token) =>
+                    downloadAdminAllDataExcel(token)
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[6px] bg-[var(--hg-primary)] text-[var(--hg-on-primary)] text-xs font-semibold cursor-pointer disabled:opacity-50"
               >
-                <Download className="w-3.5 h-3.5" />
-                Export {selectedTable}.csv
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                {exporting ? 'Preparing...' : 'Download All Data (.xlsx)'}
               </button>
             }
           />
-          <div className="flex flex-wrap gap-1.5">
-            {Object.keys(tables).map((name) => (
+
+          <div className="rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs text-[var(--hg-fg)]">
+              <Lock className="w-4 h-4 text-[var(--hg-accent)] shrink-0" />
+              <span>
+                {mfaToken
+                  ? 'MFA verified for this session (10-minute unlock active). Raw rows stay hidden on screen.'
+                  : 'Raw data is never displayed in the browser. Click any export button to verify both MFA security questions.'}
+              </span>
+            </div>
+            {mfaToken && (
               <button
-                key={name}
                 type="button"
-                onClick={() => setSelectedTable(name)}
-                className={`px-3 py-1.5 rounded-[3px] text-xs font-semibold cursor-pointer ${
-                  selectedTable === name
-                    ? 'bg-[var(--hg-primary)] text-[var(--hg-on-primary)]'
-                    : 'border border-[var(--hg-border)] bg-[var(--hg-surface)]'
-                }`}
+                onClick={() => {
+                  setMfaToken('');
+                  pushToast({ title: 'Export session re-locked', variant: 'info' });
+                }}
+                className="px-3 py-1.5 rounded-[6px] border border-[var(--hg-border)] text-xs font-semibold cursor-pointer"
               >
-                {name} ({tables[name]?.length ?? 0})
+                Lock Now
               </button>
-            ))}
+            )}
           </div>
-          <div className="rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-4 overflow-x-auto max-h-[500px]">
-            <pre className="font-mono-tabular text-xs">
-              {JSON.stringify(tables[selectedTable] || [], null, 2)}
-            </pre>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {Object.entries(tableCounts).map(([name, count]) => (
+              <div
+                key={name}
+                className="rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-5 flex items-center justify-between gap-3"
+              >
+                <div>
+                  <p className="text-sm font-semibold text-[var(--hg-fg)]">{name}</p>
+                  <p className="text-xs font-mono-tabular text-[var(--hg-muted-fg)] mt-0.5">
+                    {count} record(s) · hidden on screen
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={exporting}
+                  onClick={() =>
+                    executeProtectedExport(`${name}.csv`, (token) =>
+                      downloadAdminRawCsv(token, name)
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] border border-[var(--hg-border)] hover:border-[var(--hg-accent)] text-xs font-semibold cursor-pointer shrink-0 disabled:opacity-50"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  CSV
+                </button>
+              </div>
+            ))}
           </div>
         </>
       )}
+
+      <AdminMfaGateModal
+        open={mfaModalOpen}
+        status={mfaStatus}
+        actionLabel={pendingExport?.label || 'data export'}
+        onClose={() => {
+          setMfaModalOpen(false);
+          setPendingExport(null);
+        }}
+        onVerified={handleMfaVerified}
+      />
     </div>
   );
 }

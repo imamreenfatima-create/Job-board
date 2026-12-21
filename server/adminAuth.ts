@@ -112,3 +112,135 @@ export function verifyAdminSessionToken(
     return null;
   }
 }
+
+const MFA_TOKEN_TTL_MS = 10 * 60 * 1000;
+
+export function normalizeMfaAnswer(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+export function hashMfaAnswer(answer: string): string {
+  const normalized = normalizeMfaAnswer(answer);
+  return hashAdminPassword(normalized);
+}
+
+export function verifyMfaAnswer(
+  candidate: string,
+  storedHash: string,
+  envPlain?: string
+): boolean {
+  const normalizedCandidate = normalizeMfaAnswer(candidate);
+  if (!normalizedCandidate) return false;
+  if (envPlain && envPlain.trim()) {
+    return verifyPlainPasswordConstantTime(normalizedCandidate, normalizeMfaAnswer(envPlain));
+  }
+  if (!storedHash) return false;
+  return verifyAdminPasswordHash(normalizedCandidate, storedHash);
+}
+
+export function getAdminMfaConfig(settingsRow: {
+  adminMfaQ1?: string | null;
+  adminMfaA1Hash?: string | null;
+  adminMfaQ2?: string | null;
+  adminMfaA2Hash?: string | null;
+}) {
+  const envQ1 = (process.env.ADMIN_MFA_Q1 || '').trim();
+  const envA1 = (process.env.ADMIN_MFA_A1 || '').trim();
+  const envQ2 = (process.env.ADMIN_MFA_Q2 || '').trim();
+  const envA2 = (process.env.ADMIN_MFA_A2 || '').trim();
+
+  if (envQ1 && envA1 && envQ2 && envA2) {
+    return {
+      configured: true,
+      source: 'env' as const,
+      q1: envQ1,
+      q2: envQ2,
+      a1Hash: '',
+      a2Hash: '',
+      envA1,
+      envA2,
+    };
+  }
+
+  const q1 = String(settingsRow.adminMfaQ1 || '').trim();
+  const q2 = String(settingsRow.adminMfaQ2 || '').trim();
+  const a1Hash = String(settingsRow.adminMfaA1Hash || '').trim();
+  const a2Hash = String(settingsRow.adminMfaA2Hash || '').trim();
+
+  if (q1 && q2 && a1Hash && a2Hash) {
+    return {
+      configured: true,
+      source: 'db' as const,
+      q1,
+      q2,
+      a1Hash,
+      a2Hash,
+      envA1: '',
+      envA2: '',
+    };
+  }
+
+  return {
+    configured: false,
+    source: 'unconfigured' as const,
+    q1: '',
+    q2: '',
+    a1Hash: '',
+    a2Hash: '',
+    envA1: '',
+    envA2: '',
+  };
+}
+
+export function signAdminMfaExportToken(email: string): string {
+  const payload = {
+    typ: 'hirexo_admin_mfa_export',
+    email: email.trim().toLowerCase(),
+    exp: Date.now() + MFA_TOKEN_TTL_MS,
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getSessionSecret())
+    .update(encoded)
+    .digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+export function verifyAdminMfaExportToken(token: string, expectedEmail: string): boolean {
+  if (!token) return false;
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  const [encoded, sig] = parts;
+  if (!encoded || !sig) return false;
+  try {
+    const expectedSig = crypto
+      .createHmac('sha256', getSessionSecret())
+      .update(encoded)
+      .digest('base64url');
+    const bufA = Buffer.from(sig, 'utf8');
+    const bufB = Buffer.from(expectedSig, 'utf8');
+    if (bufA.length !== bufB.length || !crypto.timingSafeEqual(bufA, bufB)) {
+      return false;
+    }
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as {
+      typ?: string;
+      email?: string;
+      exp?: number;
+    };
+    if (
+      parsed?.typ !== 'hirexo_admin_mfa_export' ||
+      !parsed.email ||
+      typeof parsed.exp !== 'number' ||
+      parsed.exp < Date.now()
+    ) {
+      return false;
+    }
+    return parsed.email.toLowerCase() === expectedEmail.trim().toLowerCase();
+  } catch {
+    return false;
+  }
+}
+

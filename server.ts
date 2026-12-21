@@ -3,18 +3,22 @@ import http from 'node:http';
 import path from 'node:path';
 import dotenv from 'dotenv';
 import express from 'express';
-import { and, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Modality, type LiveServerMessage } from '@google/genai';
 import { db, isExternalPostgresConfigured } from './src/db/index.ts';
 import {
   applications,
+  auditLogs,
   candidateProfiles,
   companies,
   credits,
+  emailLogs,
   jobs,
+  messages,
   settings,
   supportQueries,
+  threads,
   users,
 } from './src/db/schema.ts';
 import { ensureSeeded } from './src/db/seed.ts';
@@ -22,14 +26,25 @@ import { getOrCreateUser } from './src/db/users.ts';
 import { adminAuth } from './src/lib/firebase-admin.ts';
 import { requireAuth, type AuthRequest } from './src/middleware/auth.ts';
 import {
+  getAdminMfaConfig,
   getConfiguredAdminEmail,
   getEnvAdminPassword,
   hashAdminPassword,
+  hashMfaAnswer,
+  normalizeMfaAnswer,
+  signAdminMfaExportToken,
   signAdminSessionToken,
+  verifyAdminMfaExportToken,
   verifyAdminPasswordHash,
   verifyAdminSessionToken,
+  verifyMfaAnswer,
   verifyPlainPasswordConstantTime,
 } from './server/adminAuth.ts';
+import {
+  buildAllDataExcelBuffer,
+  buildAuditExcelBuffer,
+  buildTableCsv,
+} from './server/adminExport.ts';
 import { runWeeklyAvailabilityReminderSweep } from './server/email.ts';
 import { handleRpcAction } from './server/rpc.ts';
 import {
@@ -484,6 +499,420 @@ async function bootstrap() {
       res.json({ ok: true, data: { token, email: expectedEmail } });
     } catch (err: any) {
       res.status(500).json({ ok: false, error: err?.message || 'Admin sign-in failed.' });
+    }
+  });
+
+  // ---- Admin 2-Question MFA & Secure Data Export Endpoints ----
+  const adminMfaAttempts = new Map<string, { count: number; resetAt: number }>();
+  const isMfaRateLimited = (key: string) => {
+    const rec = adminMfaAttempts.get(key);
+    if (!rec) return false;
+    if (rec.resetAt < Date.now()) {
+      adminMfaAttempts.delete(key);
+      return false;
+    }
+    return rec.count >= 5;
+  };
+  const recordMfaFailure = (key: string) => {
+    const now = Date.now();
+    const rec = adminMfaAttempts.get(key);
+    if (!rec || rec.resetAt < now) {
+      adminMfaAttempts.set(key, { count: 1, resetAt: now + 15 * 60 * 1000 });
+    } else {
+      rec.count += 1;
+    }
+  };
+
+  const loadAllExportTables = async (): Promise<Record<string, Record<string, any>[]>> => {
+    const [u, c, p, j, a, t, m, q, aud, el] = await Promise.all([
+      db.select().from(users),
+      db.select().from(companies),
+      db.select().from(candidateProfiles),
+      db.select().from(jobs),
+      db.select().from(applications),
+      db.select().from(threads),
+      db.select().from(messages),
+      db.select().from(supportQueries),
+      db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)),
+      db.select().from(emailLogs).orderBy(desc(emailLogs.createdAt)),
+    ]);
+    return {
+      Users: u.map((r) => ({
+        id: r.id,
+        name: r.name,
+        email: r.email,
+        role: r.role,
+        status: r.status,
+        companyId: r.companyId || '',
+        joinedAt: r.createdAt,
+        leftAt: r.leftAt || '',
+        lastSeenAt: r.lastSeenAt,
+      })),
+      Companies: c,
+      CandidateProfiles: p.map((r) => ({
+        id: r.id,
+        userId: r.userId,
+        fullName: r.fullName,
+        email: r.email,
+        mobile: r.mobile,
+        city: r.city,
+        headline: r.headline,
+        totalExperience: r.totalExperience,
+        currentCtc: r.currentCtc,
+        expectedCtc: r.expectedCtc,
+        noticePeriodDays: r.noticePeriodDays,
+        servingNotice: r.servingNotice,
+        lastWorkingDay: r.lastWorkingDay,
+        isLaidOff: r.isLaidOff,
+        previousMnc: r.previousMnc,
+        trustScore: r.trustScore,
+        skills: r.skills,
+        availabilityConfirmedAt: r.availabilityConfirmedAt,
+        createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
+      })),
+      Jobs: j,
+      Applications: a,
+      Threads: t,
+      Messages: m,
+      Queries: q,
+      EmailLogs: el,
+      AuditLog: aud,
+    };
+  };
+
+  app.get('/api/admin/mfa/status', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const user = await resolveAppUserFromRequest(req);
+      if (user.role !== 'admin') {
+        res.status(403).json({ ok: false, error: 'Admin access required.' });
+        return;
+      }
+      const row = await getSettingsRow();
+      const cfg = getAdminMfaConfig(row);
+      res.json({
+        ok: true,
+        data: {
+          configured: cfg.configured,
+          source: cfg.source,
+          q1: cfg.q1,
+          q2: cfg.q2,
+        },
+      });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'Could not load MFA status.' });
+    }
+  });
+
+  app.post('/api/admin/mfa/setup', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const user = await resolveAppUserFromRequest(req);
+      if (user.role !== 'admin') {
+        res.status(403).json({ ok: false, error: 'Admin access required.' });
+        return;
+      }
+      const row = await getSettingsRow();
+      const current = getAdminMfaConfig(row);
+      if (current.source === 'env') {
+        res.status(409).json({
+          ok: false,
+          error:
+            'MFA security questions are managed by environment variables (ADMIN_MFA_Q1/A1/Q2/A2).',
+        });
+        return;
+      }
+
+      if (current.configured) {
+        const mfaToken = String(req.headers['x-admin-mfa-token'] || '');
+        const verifiedByToken = verifyAdminMfaExportToken(mfaToken, user.email);
+        const curA1 = String(req.body?.currentAnswer1 || '');
+        const curA2 = String(req.body?.currentAnswer2 || '');
+        const verifiedByAnswers =
+          verifyMfaAnswer(curA1, current.a1Hash, current.envA1) &&
+          verifyMfaAnswer(curA2, current.a2Hash, current.envA2);
+        if (!verifiedByToken && !verifiedByAnswers) {
+          res.status(403).json({
+            ok: false,
+            error: 'Verify your current two MFA security answers before changing them.',
+          });
+          return;
+        }
+      }
+
+      const q1 = String(req.body?.q1 || '').trim().slice(0, 200);
+      const a1 = normalizeMfaAnswer(req.body?.a1 || '');
+      const q2 = String(req.body?.q2 || '').trim().slice(0, 200);
+      const a2 = normalizeMfaAnswer(req.body?.a2 || '');
+
+      if (q1.length < 8 || q2.length < 8) {
+        res.status(400).json({ ok: false, error: 'Both security questions must be at least 8 characters.' });
+        return;
+      }
+      if (!a1 || !a2) {
+        res.status(400).json({ ok: false, error: 'Both security answers are required.' });
+        return;
+      }
+
+      await db
+        .update(settings)
+        .set({
+          adminMfaQ1: q1,
+          adminMfaA1Hash: hashMfaAnswer(a1),
+          adminMfaQ2: q2,
+          adminMfaA2Hash: hashMfaAnswer(a2),
+        })
+        .where(eq(settings.id, 'global'));
+
+      await db.insert(auditLogs).values({
+        id: `aud_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        actorId: user.id,
+        actorEmail: user.email,
+        actorRole: 'admin',
+        action: 'admin.mfa.configured',
+        entity: 'Settings',
+        entityId: 'global',
+        detail: current.configured
+          ? 'Updated 2-question Admin export MFA security questions'
+          : 'Configured 2-question Admin export MFA security questions',
+        createdAt: new Date().toISOString(),
+      });
+
+      const mfaToken = signAdminMfaExportToken(user.email);
+      res.json({
+        ok: true,
+        data: { configured: true, q1, q2, mfaToken },
+      });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'Could not save MFA questions.' });
+    }
+  });
+
+  app.post('/api/admin/mfa/verify', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const user = await resolveAppUserFromRequest(req);
+      if (user.role !== 'admin') {
+        res.status(403).json({ ok: false, error: 'Admin access required.' });
+        return;
+      }
+      const key = `${user.email}:${req.ip || 'unknown'}`;
+      if (isMfaRateLimited(key)) {
+        res.status(429).json({
+          ok: false,
+          error: 'Too many incorrect MFA attempts. Please wait 15 minutes and try again.',
+        });
+        return;
+      }
+
+      const row = await getSettingsRow();
+      const cfg = getAdminMfaConfig(row);
+      if (!cfg.configured) {
+        res.status(409).json({
+          ok: false,
+          error: 'Admin 2-question MFA is not set up yet. Configure both security questions first.',
+        });
+        return;
+      }
+
+      const answer1 = String(req.body?.answer1 || '');
+      const answer2 = String(req.body?.answer2 || '');
+      const ok1 = verifyMfaAnswer(answer1, cfg.a1Hash, cfg.envA1);
+      const ok2 = verifyMfaAnswer(answer2, cfg.a2Hash, cfg.envA2);
+
+      if (!ok1 || !ok2) {
+        recordMfaFailure(key);
+        await db.insert(auditLogs).values({
+          id: `aud_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          actorId: user.id,
+          actorEmail: user.email,
+          actorRole: 'admin',
+          action: 'admin.mfa.failed',
+          entity: 'Security',
+          entityId: 'export_gate',
+          detail: 'Failed 2-question MFA verification before data export',
+          createdAt: new Date().toISOString(),
+        });
+        res.status(401).json({
+          ok: false,
+          error: 'One or both security answers are incorrect. Data export remains locked.',
+        });
+        return;
+      }
+
+      adminMfaAttempts.delete(key);
+      const mfaToken = signAdminMfaExportToken(user.email);
+      await db.insert(auditLogs).values({
+        id: `aud_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        actorId: user.id,
+        actorEmail: user.email,
+        actorRole: 'admin',
+        action: 'admin.mfa.verified',
+        entity: 'Security',
+        entityId: 'export_gate',
+        detail: 'Passed 2-question MFA verification to unlock secure exports (10 min)',
+        createdAt: new Date().toISOString(),
+      });
+      res.json({ ok: true, data: { mfaToken, expiresInSeconds: 600 } });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'MFA verification failed.' });
+    }
+  });
+
+  app.post('/api/admin/export/audit-xlsx', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const user = await resolveAppUserFromRequest(req);
+      if (user.role !== 'admin') {
+        res.status(403).json({ ok: false, error: 'Admin access required.' });
+        return;
+      }
+      const mfaToken = String(req.headers['x-admin-mfa-token'] || '');
+      if (!verifyAdminMfaExportToken(mfaToken, user.email)) {
+        res.status(403).json({
+          ok: false,
+          error: 'MFA verification required before downloading the Audit Log Excel file.',
+        });
+        return;
+      }
+
+      const fromDate = String(req.body?.fromDate || '').trim();
+      const toDate = String(req.body?.toDate || '').trim();
+      const dateFieldRaw = String(req.body?.dateField || 'all');
+      const dateField = (
+        ['all', 'activity', 'joined', 'left'].includes(dateFieldRaw) ? dateFieldRaw : 'all'
+      ) as 'all' | 'activity' | 'joined' | 'left';
+
+      const [audRows, uRows] = await Promise.all([
+        db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)),
+        db.select().from(users),
+      ]);
+
+      const buffer = buildAuditExcelBuffer({
+        auditRows: audRows,
+        userRows: uRows,
+        fromDate,
+        toDate,
+        dateField,
+      });
+
+      await db.insert(auditLogs).values({
+        id: `aud_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        actorId: user.id,
+        actorEmail: user.email,
+        actorRole: 'admin',
+        action: 'admin.export.audit_xlsx',
+        entity: 'AuditLog',
+        entityId: 'xlsx',
+        detail: `Exported Audit Log Excel (${dateField}${fromDate || toDate ? `, ${fromDate || 'start'} to ${toDate || 'now'}` : ''})`,
+        createdAt: new Date().toISOString(),
+      });
+
+      const stamp = new Date().toISOString().slice(0, 10);
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      );
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="hireginie-audit-log-${stamp}.xlsx"`
+      );
+      res.send(buffer);
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'Audit Excel export failed.' });
+    }
+  });
+
+  app.post('/api/admin/export/raw-csv', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const user = await resolveAppUserFromRequest(req);
+      if (user.role !== 'admin') {
+        res.status(403).json({ ok: false, error: 'Admin access required.' });
+        return;
+      }
+      const mfaToken = String(req.headers['x-admin-mfa-token'] || '');
+      if (!verifyAdminMfaExportToken(mfaToken, user.email)) {
+        res.status(403).json({
+          ok: false,
+          error: 'MFA verification required before downloading raw CSV data.',
+        });
+        return;
+      }
+
+      const tableName = String(req.body?.tableName || 'Users').trim();
+      const tables = await loadAllExportTables();
+      const rows = tables[tableName];
+      if (!rows) {
+        res.status(400).json({ ok: false, error: `Unknown table: ${tableName}` });
+        return;
+      }
+
+      const csv = buildTableCsv(rows);
+
+      await db.insert(auditLogs).values({
+        id: `aud_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        actorId: user.id,
+        actorEmail: user.email,
+        actorRole: 'admin',
+        action: 'admin.export.raw_csv',
+        entity: tableName,
+        entityId: 'csv',
+        detail: `Exported ${tableName}.csv (${rows.length} rows) after MFA verification`,
+        createdAt: new Date().toISOString(),
+      });
+
+      const stamp = new Date().toISOString().slice(0, 10);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="hireginie-${tableName.toLowerCase()}-${stamp}.csv"`
+      );
+      res.send(csv);
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'CSV export failed.' });
+    }
+  });
+
+  app.post('/api/admin/export/all-xlsx', requireAuth, async (req: AuthRequest, res) => {
+    try {
+      const user = await resolveAppUserFromRequest(req);
+      if (user.role !== 'admin') {
+        res.status(403).json({ ok: false, error: 'Admin access required.' });
+        return;
+      }
+      const mfaToken = String(req.headers['x-admin-mfa-token'] || '');
+      if (!verifyAdminMfaExportToken(mfaToken, user.email)) {
+        res.status(403).json({
+          ok: false,
+          error: 'MFA verification required before downloading all platform data.',
+        });
+        return;
+      }
+
+      const tables = await loadAllExportTables();
+      const buffer = buildAllDataExcelBuffer(tables);
+
+      await db.insert(auditLogs).values({
+        id: `aud_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        actorId: user.id,
+        actorEmail: user.email,
+        actorRole: 'admin',
+        action: 'admin.export.all_xlsx',
+        entity: 'Database',
+        entityId: 'all_xlsx',
+        detail: 'Exported full platform workbook (.xlsx) after MFA verification',
+        createdAt: new Date().toISOString(),
+      });
+
+      const stamp = new Date().toISOString().slice(0, 10);
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      );
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="hireginie-all-data-${stamp}.xlsx"`
+      );
+      res.send(buffer);
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'Full Excel export failed.' });
     }
   });
 

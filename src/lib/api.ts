@@ -339,3 +339,158 @@ export async function fetchPublicLandingData(): Promise<PublicLandingData> {
   return json.data;
 }
 
+export interface AdminMfaStatus {
+  configured: boolean;
+  source: 'env' | 'db' | 'unconfigured';
+  q1: string;
+  q2: string;
+}
+
+function saveBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function extractFilename(header: string | null, fallback: string): string {
+  if (!header) return fallback;
+  const match = header.match(/filename="?([^";]+)"?/i);
+  return match?.[1] || fallback;
+}
+
+export async function fetchAdminMfaStatus(): Promise<AdminMfaStatus> {
+  const res = await fetch('/api/admin/mfa/status', {
+    method: 'GET',
+    credentials: 'include',
+    headers: authHeaders(),
+  });
+  const json = await readJsonSafe<{ ok?: boolean; data?: AdminMfaStatus; error?: string }>(res);
+  if (!res.ok || !json.ok || !json.data) {
+    throw new Error(json?.error || 'Could not load MFA status.');
+  }
+  return json.data;
+}
+
+export async function setupAdminMfa(
+  payload: {
+    q1: string;
+    a1: string;
+    q2: string;
+    a2: string;
+    currentAnswer1?: string;
+    currentAnswer2?: string;
+  },
+  mfaToken?: string
+): Promise<{ configured: boolean; q1: string; q2: string; mfaToken: string }> {
+  const headers: Record<string, string> = { ...authHeaders() };
+  if (mfaToken) headers['X-Admin-Mfa-Token'] = mfaToken;
+  const res = await fetch('/api/admin/mfa/setup', {
+    method: 'POST',
+    credentials: 'include',
+    headers,
+    body: JSON.stringify(payload),
+  });
+  const json = await readJsonSafe<{ ok?: boolean; data?: any; error?: string }>(res);
+  if (!res.ok || !json.ok || !json.data) {
+    throw new Error(json?.error || 'Could not save MFA security questions.');
+  }
+  return json.data;
+}
+
+export async function verifyAdminMfa(
+  answer1: string,
+  answer2: string
+): Promise<{ mfaToken: string; expiresInSeconds: number }> {
+  const res = await fetch('/api/admin/mfa/verify', {
+    method: 'POST',
+    credentials: 'include',
+    headers: authHeaders(),
+    body: JSON.stringify({ answer1, answer2 }),
+  });
+  const json = await readJsonSafe<{ ok?: boolean; data?: any; error?: string }>(res);
+  if (!res.ok || !json.ok || !json.data) {
+    throw new Error(json?.error || 'Incorrect security answers.');
+  }
+  return json.data;
+}
+
+export async function downloadAdminAuditExcel(
+  mfaToken: string,
+  filter: { fromDate?: string; toDate?: string; dateField?: 'all' | 'activity' | 'joined' | 'left' }
+): Promise<void> {
+  const res = await fetch('/api/admin/export/audit-xlsx', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      ...authHeaders(),
+      'X-Admin-Mfa-Token': mfaToken,
+    },
+    body: JSON.stringify(filter),
+  });
+  if (!res.ok) {
+    const json = await readJsonSafe<{ error?: string }>(res).catch(() => ({ error: undefined }));
+    throw Object.assign(new Error(json?.error || 'Audit Excel export failed.'), {
+      status: res.status,
+    });
+  }
+  const blob = await res.blob();
+  const filename = extractFilename(
+    res.headers.get('content-disposition'),
+    `hireginie-audit-log-${new Date().toISOString().slice(0, 10)}.xlsx`
+  );
+  saveBlobDownload(blob, filename);
+}
+
+export async function downloadAdminRawCsv(mfaToken: string, tableName: string): Promise<void> {
+  const res = await fetch('/api/admin/export/raw-csv', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      ...authHeaders(),
+      'X-Admin-Mfa-Token': mfaToken,
+    },
+    body: JSON.stringify({ tableName }),
+  });
+  if (!res.ok) {
+    const json = await readJsonSafe<{ error?: string }>(res).catch(() => ({ error: undefined }));
+    throw Object.assign(new Error(json?.error || 'CSV export failed.'), {
+      status: res.status,
+    });
+  }
+  const blob = await res.blob();
+  const filename = extractFilename(
+    res.headers.get('content-disposition'),
+    `hireginie-${tableName.toLowerCase()}.csv`
+  );
+  saveBlobDownload(blob, filename);
+}
+
+export async function downloadAdminAllDataExcel(mfaToken: string): Promise<void> {
+  const res = await fetch('/api/admin/export/all-xlsx', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      ...authHeaders(),
+      'X-Admin-Mfa-Token': mfaToken,
+    },
+  });
+  if (!res.ok) {
+    const json = await readJsonSafe<{ error?: string }>(res).catch(() => ({ error: undefined }));
+    throw Object.assign(new Error(json?.error || 'Full Excel export failed.'), {
+      status: res.status,
+    });
+  }
+  const blob = await res.blob();
+  const filename = extractFilename(
+    res.headers.get('content-disposition'),
+    `hireginie-all-data-${new Date().toISOString().slice(0, 10)}.xlsx`
+  );
+  saveBlobDownload(blob, filename);
+}
+
+

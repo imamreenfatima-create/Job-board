@@ -24,6 +24,7 @@ import {
   Search,
   Sparkles,
   Tag,
+  Trash2,
   Upload,
   UserCheck,
   Users,
@@ -377,6 +378,9 @@ export function RecruiterJobsPage({
 
   // Inline Quick Edit modal state
   const [quickEditJob, setQuickEditJob] = useState<Job | null>(null);
+  const [confirmDeleteJob, setConfirmDeleteJob] = useState<Job | null>(null);
+  const [deletingJobId, setDeletingJobId] = useState<string | null>(null);
+  const [maxLiveJobs, setMaxLiveJobs] = useState<number>(5);
   const [qeTitle, setQeTitle] = useState('');
   const [qeDesignation, setQeDesignation] = useState('');
   const [qeOpenings, setQeOpenings] = useState(1);
@@ -395,10 +399,13 @@ export function RecruiterJobsPage({
     setLoading(true);
     try {
       const [jobsRes, appsRes] = await Promise.all([
-        callRpc<{ jobs: Job[] }>('jobs.list', { mineOnly: true }),
+        callRpc<{ jobs: Job[]; maxLiveJobs?: number }>('jobs.list', { mineOnly: true }),
         callRpc<{ applications: Application[] }>('applications.list'),
       ]);
       setJobs(jobsRes.jobs);
+      if (typeof jobsRes.maxLiveJobs === 'number' && jobsRes.maxLiveJobs > 0) {
+        setMaxLiveJobs(jobsRes.maxLiveJobs);
+      }
       setApps(appsRes.applications);
     } catch (err: any) {
       pushToast({ title: err.message, variant: 'error' });
@@ -419,6 +426,26 @@ export function RecruiterJobsPage({
       pushToast({ title: `Mandate status updated to ${status}`, variant: 'success' });
     } catch (err: any) {
       pushToast({ title: err.message, variant: 'error' });
+    }
+  };
+
+  const handleDeleteJob = async () => {
+    if (!confirmDeleteJob) return;
+    setDeletingJobId(confirmDeleteJob.id);
+    try {
+      await callRpc<{ deletedJobId: string; remainingLiveCount: number }>('jobs.delete', {
+        jobId: confirmDeleteJob.id,
+      });
+      setJobs((prev) => prev.filter((j) => j.id !== confirmDeleteJob.id));
+      pushToast({
+        title: `Deleted "${confirmDeleteJob.title}". A live job slot is now open.`,
+        variant: 'success',
+      });
+      setConfirmDeleteJob(null);
+    } catch (err: any) {
+      pushToast({ title: err.message || 'Could not delete job', variant: 'error' });
+    } finally {
+      setDeletingJobId(null);
     }
   };
 
@@ -605,11 +632,15 @@ export function RecruiterJobsPage({
           className="text-left rounded-[12px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-4 fancy-card-glow cursor-pointer"
         >
           <p className="text-xs text-[var(--hg-muted-fg)]">Active Live Mandates</p>
-          <p className="font-mono-tabular text-2xl font-semibold mt-1 text-[var(--hg-success)]">
-            {counts.live}
+          <p
+            className={`font-mono-tabular text-2xl font-semibold mt-1 ${
+              counts.live >= maxLiveJobs ? 'text-[var(--hg-danger)]' : 'text-[var(--hg-success)]'
+            }`}
+          >
+            {counts.live} / {maxLiveJobs}
           </p>
           <p className="text-xs text-[var(--hg-muted-fg)] mt-1 font-mono-tabular">
-            {liveOpenings} open headcount · Click to filter
+            {liveOpenings} open headcount · Max {maxLiveJobs} live per account
           </p>
         </motion.button>
         <motion.button
@@ -645,6 +676,16 @@ export function RecruiterJobsPage({
           </p>
         </motion.button>
       </motion.div>
+
+      {counts.live >= maxLiveJobs && (
+        <div className="rounded-[10px] border border-[var(--hg-danger)]/40 bg-[var(--hg-danger-soft)]/40 px-4 py-3 flex items-start gap-2.5 text-xs text-[var(--hg-fg)]">
+          <AlertTriangle className="w-4 h-4 text-[var(--hg-danger)] shrink-0 mt-0.5" />
+          <p>
+            <span className="font-semibold">Live job limit reached ({counts.live}/{maxLiveJobs}).</span>{' '}
+            Each recruiter account can keep up to {maxLiveJobs} live jobs at a time. To post or re-open another job, please pause, close, or delete one of your live mandates below.
+          </p>
+        </div>
+      )}
 
       {/* Workspace Filter & Search Bar */}
       <div className="rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -934,6 +975,15 @@ export function RecruiterJobsPage({
                         >
                           Pipeline
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteJob(j)}
+                          title="Delete job post"
+                          aria-label={`Delete ${j.title}`}
+                          className="inline-flex items-center gap-1 px-2 py-1.5 rounded-[3px] border border-[var(--hg-border)] text-xs font-semibold text-[var(--hg-danger)] hover:bg-[var(--hg-danger-soft)]/40 cursor-pointer whitespace-nowrap"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -1128,6 +1178,52 @@ export function RecruiterJobsPage({
                 </div>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* In-Page Delete Job Confirmation Modal */}
+      {confirmDeleteJob && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-job-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+        >
+          <div className="w-full max-w-md rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-6 space-y-4 shadow-float">
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="w-5 h-5 text-[var(--hg-danger)] shrink-0 mt-0.5" />
+              <div>
+                <h3 id="delete-job-title" className="text-base font-semibold text-[var(--hg-fg)]">
+                  Delete job posting?
+                </h3>
+                <p className="text-xs text-[var(--hg-muted-fg)] mt-1">
+                  This will permanently remove <span className="font-semibold text-[var(--hg-fg)]">"{confirmDeleteJob.title}"</span>.
+                  {confirmDeleteJob.status === 'live'
+                    ? ' Deleting this live post frees up 1 slot so you can publish another job.'
+                    : ''}
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t border-[var(--hg-border)]">
+              <button
+                type="button"
+                disabled={Boolean(deletingJobId)}
+                onClick={() => setConfirmDeleteJob(null)}
+                className="px-3.5 py-2 rounded-[4px] border border-[var(--hg-border)] text-xs font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(deletingJobId)}
+                onClick={handleDeleteJob}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-[4px] bg-[var(--hg-danger)] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {deletingJobId ? 'Deleting...' : 'Delete Job'}
+              </button>
+            </div>
           </div>
         </div>
       )}

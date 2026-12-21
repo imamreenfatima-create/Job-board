@@ -25,6 +25,7 @@ export function rowToUser(row: typeof users.$inferSelect): User {
     avatarUrl: row.avatarUrl ?? undefined,
     companyId: row.companyId ?? undefined,
     createdAt: row.createdAt,
+    leftAt: row.leftAt || undefined,
     lastSeenAt: row.lastSeenAt,
   };
 }

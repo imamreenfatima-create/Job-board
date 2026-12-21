@@ -116,8 +116,35 @@ export function PostJobWizardPage({
   draftJob?: Job | null;
   onDone: () => void;
 }) {
-  const { company, creditBalance, setCreditBalance } = useAuth();
+  const { user, company, creditBalance, setCreditBalance } = useAuth();
   const { pushToast } = useToast();
+
+  const [liveJobCount, setLiveJobCount] = useState<number>(0);
+  const [maxLiveJobs, setMaxLiveJobs] = useState<number>(5);
+
+  useEffect(() => {
+    let active = true;
+    callRpc<{ jobs: Job[]; liveJobCount?: number; maxLiveJobs?: number }>('jobs.list', {
+      mineOnly: true,
+    })
+      .then((res) => {
+        if (!active) return;
+        if (typeof res.liveJobCount === 'number') setLiveJobCount(res.liveJobCount);
+        else setLiveJobCount((res.jobs || []).filter((j) => j.status === 'live').length);
+        if (typeof res.maxLiveJobs === 'number' && res.maxLiveJobs > 0) {
+          setMaxLiveJobs(res.maxLiveJobs);
+        }
+      })
+      .catch(() => {
+        // Non-blocking; server still enforces the limit on publish.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const isAtLiveLimit =
+    user?.role !== 'admin' && liveJobCount >= maxLiveJobs && draftJob?.status !== 'live';
 
   const [step, setStep] = useState(draftJob?.draftStep || 1);
   const [direction, setDirection] = useState(1);
@@ -848,7 +875,18 @@ export function PostJobWizardPage({
         title="Role Builder"
         subtitle={`Step ${step}/3 · Auto-Role & live preview`}
         action={
-          <div className="flex items-center gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-3 text-xs">
+            {user?.role !== 'admin' && (
+              <span
+                className={`font-mono-tabular font-semibold px-2.5 py-1 rounded-[3px] border ${
+                  isAtLiveLimit
+                    ? 'border-[var(--hg-danger)]/50 bg-[var(--hg-danger-soft)]/50 text-[var(--hg-danger)]'
+                    : 'border-[var(--hg-border)] bg-[var(--hg-surface)] text-[var(--hg-muted-fg)]'
+                }`}
+              >
+                {liveJobCount} / {maxLiveJobs} live jobs
+              </span>
+            )}
             {lastSavedAt && (
               <span className="font-mono-tabular text-[var(--hg-muted-fg)]">
                 Draft saved {lastSavedAt}
@@ -1736,10 +1774,30 @@ export function PostJobWizardPage({
                   </label>
                 </div>
 
-                <div className="flex justify-end">
+                {isAtLiveLimit && (
+                  <div className="p-3.5 rounded-[8px] border border-[var(--hg-danger)]/40 bg-[var(--hg-danger-soft)]/40 flex items-start gap-2.5 text-xs text-[var(--hg-fg)]">
+                    <AlertCircle className="w-4 h-4 text-[var(--hg-danger)] shrink-0 mt-0.5" />
+                    <p>
+                      <span className="font-semibold">Live job limit reached ({liveJobCount}/{maxLiveJobs}).</span>{' '}
+                      You can keep up to {maxLiveJobs} live jobs at a time on your account. Click <span className="font-semibold">Save Draft</span> to keep this mandate, or pause, close, or delete one of your live jobs in My Jobs before publishing live.
+                    </p>
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2.5">
+                  {isAtLiveLimit && (
+                    <button
+                      type="button"
+                      disabled={savingDraft || !title.trim()}
+                      onClick={() => saveDraft(false)}
+                      className="px-5 py-2.5 rounded-[3px] border border-[var(--hg-border)] text-xs font-semibold cursor-pointer disabled:opacity-40"
+                    >
+                      {savingDraft ? 'Saving...' : 'Save as Draft'}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    disabled={!consentAccepted || !step1Valid || publishing}
+                    disabled={!consentAccepted || !step1Valid || publishing || isAtLiveLimit}
                     onClick={handlePublish}
                     className="px-6 py-2.5 rounded-[3px] bg-[var(--hg-primary)] text-[var(--hg-on-primary)] text-xs font-semibold disabled:opacity-40 cursor-pointer"
                   >

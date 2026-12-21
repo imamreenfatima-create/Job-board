@@ -22,6 +22,7 @@ import { ensureSeeded } from '../src/db/seed.ts';
 import { rowToUser } from '../src/db/users.ts';
 import { computeCandidateTrustScore } from '../src/lib/trustScore.ts';
 import { normalizeExistingJobDescription, stripMarkdownHashtags } from '../src/lib/jdFormat.ts';
+import { getAdminMfaConfig } from './adminAuth.ts';
 import { rowToEmailLog, runWeeklyAvailabilityReminderSweep } from './email.ts';
 import type {
   Application,
@@ -652,7 +653,29 @@ function rowToAudit(r: typeof auditLogs.$inferSelect): AuditLogEntry {
   };
 }
 
+const MAX_LIVE_JOBS_PER_RECRUITER = 5;
+
+async function countRecruiterLiveJobs(userId: string, excludeJobId?: string): Promise<number> {
+  const rows = await db
+    .select({ id: jobs.id })
+    .from(jobs)
+    .where(and(eq(jobs.recruiterId, userId), eq(jobs.status, 'live')));
+  return rows.filter((r) => !excludeJobId || r.id !== excludeJobId).length;
+}
+
+async function assertRecruiterLiveJobLimit(user: User, excludeJobId?: string): Promise<void> {
+  if (user.role === 'admin') return;
+  const liveCount = await countRecruiterLiveJobs(user.id, excludeJobId);
+  if (liveCount >= MAX_LIVE_JOBS_PER_RECRUITER) {
+    throw httpError(
+      `You already have ${MAX_LIVE_JOBS_PER_RECRUITER} live jobs (maximum allowed per account). Pause, close, or delete one live job to publish another.`,
+      400
+    );
+  }
+}
+
 function rowToSettings(r: typeof settings.$inferSelect): SystemSettings {
+  const mfa = getAdminMfaConfig(r);
   return {
     admin_emails: r.adminEmails,
     demo_mode: r.demoMode,
@@ -660,6 +683,9 @@ function rowToSettings(r: typeof settings.$inferSelect): SystemSettings {
     assistant_enabled: r.assistantEnabled,
     email_alerts_enabled: r.emailAlertsEnabled,
     llm_provider: r.llmProvider,
+    admin_mfa_configured: mfa.configured,
+    admin_mfa_q1: mfa.q1,
+    admin_mfa_q2: mfa.q2,
   };
 }
 
@@ -833,6 +859,10 @@ async function getGlobalSettings(): Promise<typeof settings.$inferSelect> {
     id: 'global',
     adminEmails: 'amreen.fatima@hireginie.com',
     adminPasswordHash: '',
+    adminMfaQ1: '',
+    adminMfaA1Hash: '',
+    adminMfaQ2: '',
+    adminMfaA2Hash: '',
     demoMode: true,
     premiumCreditsDefault: 5,
     assistantEnabled: true,
@@ -1625,10 +1655,17 @@ export async function handleRpcAction(
           return b.createdAt.localeCompare(a.createdAt);
         });
 
+        const liveJobCount =
+          user.role === 'recruiter'
+            ? jobRows.filter((j) => j.recruiterId === user.id && j.status === 'live').length
+            : 0;
+
         return {
           jobs: list.map((j) =>
             presentJobForViewer(j, user, globalSettings.demoMode, allApps, savedIds, candProfile)
           ),
+          liveJobCount,
+          maxLiveJobs: MAX_LIVE_JOBS_PER_RECRUITER,
         };
       }
 
@@ -1909,6 +1946,11 @@ export async function handleRpcAction(
           }
         }
 
+        // Enforce strict 5-live-job cap per recruiter account (each Gmail/login ID).
+        if (!existing || existing.status !== 'live') {
+          await assertRecruiterLiveJobLimit(user, existing?.id);
+        }
+
         // Both Standard and Featured job listings are free during launch (no credit charge).
         const alreadyPaid = existing?.premiumCreditUsed === true;
 
@@ -2020,6 +2062,9 @@ export async function handleRpcAction(
             400
           );
         }
+        if (payload.status === 'live' && job.status !== 'live') {
+          await assertRecruiterLiveJobLimit(user, job.id);
+        }
 
         const now = new Date().toISOString();
         const [updated] = await db
@@ -2036,6 +2081,37 @@ export async function handleRpcAction(
           `Status set to ${payload.status}`
         );
         return { job: rowToJob(updated) };
+      }
+
+      case 'jobs.delete': {
+        requireRole(user, ['recruiter', 'admin']);
+        const jobId = String(payload.jobId || '').trim();
+        if (!jobId) throw httpError('Job ID is required.', 400);
+        const jobRows = await db
+          .select()
+          .from(jobs)
+          .where(eq(jobs.id, jobId))
+          .limit(1);
+        if (jobRows.length === 0) throw httpError('Job not found.', 404);
+        const job = rowToJob(jobRows[0]);
+        if (!isRecruiterOwner(job.recruiterId, job.companyId, user, globalSettings.demoMode)) {
+          throw httpError('You can only delete your own job listings.', 403);
+        }
+
+        await db.delete(savedJobs).where(eq(savedJobs.jobId, job.id));
+        await db.delete(jobs).where(eq(jobs.id, job.id));
+
+        await addAudit(
+          { id: user.id, email: user.email, role: user.role },
+          'jobs.delete',
+          'Job',
+          job.id,
+          `Deleted job "${job.title}" (was ${job.status})`
+        );
+
+        const remainingLiveCount =
+          user.role === 'recruiter' ? await countRecruiterLiveJobs(user.id) : 0;
+        return { deleted: true, jobId: job.id, liveJobCount: remainingLiveCount };
       }
 
       case 'jobs.quickUpdate': {
@@ -2087,6 +2163,9 @@ export async function handleRpcAction(
               'Complete Step 3 consent verification in the wizard before making a draft live.',
               400
             );
+          }
+          if (payload.status === 'live' && existing.status !== 'live') {
+            await assertRecruiterLiveJobLimit(user, existing.id);
           }
           nextStatus = payload.status;
         }
@@ -4363,9 +4442,17 @@ export async function handleRpcAction(
 
         const nextStatus = payload.status || target.status;
         const nextRole = payload.role || target.role;
+        const nowIso = new Date().toISOString();
+        const nextLeftAt =
+          nextStatus === 'suspended'
+            ? target.leftAt || nowIso
+            : nextStatus === 'active' || nextStatus === 'onboarding'
+            ? ''
+            : target.leftAt || '';
+
         const [upd] = await db
           .update(users)
-          .set({ status: nextStatus, role: nextRole })
+          .set({ status: nextStatus, role: nextRole, leftAt: nextLeftAt })
           .where(eq(users.id, target.id))
           .returning();
 
@@ -4393,12 +4480,17 @@ export async function handleRpcAction(
           }
         }
 
+        const statusNote =
+          nextStatus !== target.status
+            ? `Status ${target.status} -> ${nextStatus}${nextStatus === 'suspended' ? ' (left/deactivated)' : ''}`
+            : 'Updated user credits/role';
+
         await addAudit(
           { id: user.id, email: user.email, role: user.role },
           'admin.users.update',
           'User',
           target.id,
-          `Updated user status/credits`
+          `${target.email}: ${statusNote}`
         );
         return { user: rowToUser(upd) };
       }
@@ -4524,31 +4616,33 @@ export async function handleRpcAction(
 
       case 'admin.data.tables': {
         requireRole(user, ['admin']);
+        // Raw rows are NEVER returned to the frontend UI — export only via MFA-gated download endpoints.
         const [u, c, p, j, a, t, m, q, aud, el] = await Promise.all([
-          db.select().from(users).limit(500),
-          db.select().from(companies).limit(500),
-          db.select().from(candidateProfiles).limit(500),
-          db.select().from(jobs).limit(500),
-          db.select().from(applications).limit(500),
-          db.select().from(threads).limit(500),
-          db.select().from(messages).limit(500),
-          db.select().from(supportQueries).limit(500),
-          db.select().from(auditLogs).orderBy(desc(auditLogs.createdAt)).limit(500),
-          db.select().from(emailLogs).orderBy(desc(emailLogs.createdAt)).limit(200),
+          db.select({ id: users.id }).from(users),
+          db.select({ id: companies.id }).from(companies),
+          db.select({ id: candidateProfiles.id }).from(candidateProfiles),
+          db.select({ id: jobs.id }).from(jobs),
+          db.select({ id: applications.id }).from(applications),
+          db.select({ id: threads.id }).from(threads),
+          db.select({ id: messages.id }).from(messages),
+          db.select({ id: supportQueries.id }).from(supportQueries),
+          db.select({ id: auditLogs.id }).from(auditLogs),
+          db.select({ id: emailLogs.id }).from(emailLogs),
         ]);
         return {
-          tables: {
-            Users: u.map(rowToUser),
-            Companies: c.map(rowToCompany),
-            CandidateProfiles: p.map(rowToProfile),
-            Jobs: j.map(rowToJob),
-            Applications: a.map(rowToApplication),
-            Threads: t.map(rowToThread),
-            Messages: m.map(rowToMessage),
-            Queries: q.map(rowToQuery),
-            EmailLogs: el.map(rowToEmailLog),
-            AuditLog: aud.map(rowToAudit),
+          counts: {
+            Users: u.length,
+            Companies: c.length,
+            CandidateProfiles: p.length,
+            Jobs: j.length,
+            Applications: a.length,
+            Threads: t.length,
+            Messages: m.length,
+            Queries: q.length,
+            EmailLogs: el.length,
+            AuditLog: aud.length,
           },
+          tables: {},
         };
       }
 

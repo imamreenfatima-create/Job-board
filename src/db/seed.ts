@@ -294,6 +294,10 @@ const TABLE_DDL: [string, string][] = [
       id text PRIMARY KEY,
       admin_emails text NOT NULL,
       admin_password_hash text NOT NULL DEFAULT '',
+      admin_mfa_q1 text NOT NULL DEFAULT '',
+      admin_mfa_a1_hash text NOT NULL DEFAULT '',
+      admin_mfa_q2 text NOT NULL DEFAULT '',
+      admin_mfa_a2_hash text NOT NULL DEFAULT '',
       demo_mode boolean NOT NULL DEFAULT true,
       premium_credits_default integer NOT NULL DEFAULT 5,
       assistant_enabled boolean NOT NULL DEFAULT true,
@@ -319,6 +323,7 @@ const TABLE_DDL: [string, string][] = [
 ];
 
 const MIGRATION_STATEMENTS: string[] = [
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS left_at text NOT NULL DEFAULT '';`,
   `ALTER TABLE candidate_profiles ADD COLUMN IF NOT EXISTS is_laid_off boolean NOT NULL DEFAULT false;`,
   `ALTER TABLE candidate_profiles ADD COLUMN IF NOT EXISTS previous_mnc text NOT NULL DEFAULT '';`,
   `ALTER TABLE candidate_profiles ADD COLUMN IF NOT EXISTS availability_confirmed_at text NOT NULL DEFAULT '';`,
@@ -330,6 +335,10 @@ const MIGRATION_STATEMENTS: string[] = [
   `ALTER TABLE candidate_profiles ADD COLUMN IF NOT EXISTS severance_verified_at text NOT NULL DEFAULT '';`,
   `ALTER TABLE candidate_profiles ADD COLUMN IF NOT EXISTS trust_score integer NOT NULL DEFAULT 35;`,
   `ALTER TABLE settings ADD COLUMN IF NOT EXISTS admin_password_hash text NOT NULL DEFAULT '';`,
+  `ALTER TABLE settings ADD COLUMN IF NOT EXISTS admin_mfa_q1 text NOT NULL DEFAULT '';`,
+  `ALTER TABLE settings ADD COLUMN IF NOT EXISTS admin_mfa_a1_hash text NOT NULL DEFAULT '';`,
+  `ALTER TABLE settings ADD COLUMN IF NOT EXISTS admin_mfa_q2 text NOT NULL DEFAULT '';`,
+  `ALTER TABLE settings ADD COLUMN IF NOT EXISTS admin_mfa_a2_hash text NOT NULL DEFAULT '';`,
 ];
 
 async function ensureTablesExist(): Promise<void> {

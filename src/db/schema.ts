@@ -28,6 +28,7 @@ export const users = pgTable('users', {
   avatarUrl: text('avatar_url'),
   companyId: text('company_id'),
   createdAt: text('created_at').notNull(),
+  leftAt: text('left_at').notNull().default(''),
   lastSeenAt: text('last_seen_at').notNull(),
 });
 
@@ -263,6 +264,10 @@ export const settings = pgTable('settings', {
   id: text('id').primaryKey(),
   adminEmails: text('admin_emails').notNull(),
   adminPasswordHash: text('admin_password_hash').notNull().default(''),
+  adminMfaQ1: text('admin_mfa_q1').notNull().default(''),
+  adminMfaA1Hash: text('admin_mfa_a1_hash').notNull().default(''),
+  adminMfaQ2: text('admin_mfa_q2').notNull().default(''),
+  adminMfaA2Hash: text('admin_mfa_a2_hash').notNull().default(''),
   demoMode: boolean('demo_mode').notNull().default(true),
   premiumCreditsDefault: integer('premium_credits_default').notNull().default(5),
   assistantEnabled: boolean('assistant_enabled').notNull().default(true),
