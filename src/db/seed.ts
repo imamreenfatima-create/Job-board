@@ -299,7 +299,7 @@ const TABLE_DDL: [string, string][] = [
       subject text NOT NULL,
       body text NOT NULL,
       status text NOT NULL DEFAULT 'logged',
-      provider text NOT NULL DEFAULT 'hirexo-mailer',
+      provider text NOT NULL DEFAULT 'hireginie-mailer',
       trigger_type text NOT NULL DEFAULT 'weekly_auto',
       created_at text NOT NULL
     );`,
@@ -1737,14 +1737,14 @@ export async function ensureSeeded(forceReset = false): Promise<void> {
     try {
       await runSeedPass(forceReset);
     } catch {
-      console.log('[Hirexo DB] Rebuilding local database store cleanly...');
+      console.log('[Hireginie DB] Rebuilding local database store cleanly...');
       tablesReady = false;
       seededChecked = false;
       try {
         await resetPgliteClient({ wipeDisk: true });
         await runSeedPass(forceReset);
       } catch {
-        console.log('[Hirexo DB] Switching to in-memory database store...');
+        console.log('[Hireginie DB] Switching to in-memory database store...');
         tablesReady = false;
         seededChecked = false;
         try {

@@ -526,7 +526,7 @@ export async function parseDocumentWithGemini(params: {
     contents: { parts },
     config: {
       systemInstruction:
-        'You are a strict JSON extraction parser for Hirexo. Extract only factual fields explicitly present in the candidate document. Never invent skills, contact numbers, or dates.',
+        'You are a strict JSON extraction parser for Hireginie AI. Extract only factual fields explicitly present in the candidate document. Never invent skills, contact numbers, or dates.',
       responseMimeType: 'application/json',
       responseSchema: RESUME_SCHEMA,
     },
@@ -575,7 +575,7 @@ Keep tone crisp, specific, and free of buzzword fluff (no "rockstar", "ninja", o
     contents: prompt,
     config: {
       systemInstruction:
-        'You are an editorial recruiting copywriter for Hirexo. Write concise, accurate, structured job descriptions.',
+        'You are an editorial recruiting copywriter for Hireginie AI, a neighborhood job platform. Write concise, accurate, structured job descriptions.',
     },
   });
 
@@ -654,7 +654,7 @@ export async function runScopedAssistantWithGemini(input: {
       parts: [{ text: m.text.slice(0, 2500) }],
     }));
 
-  const systemInstruction = `You are Hirexo's editorial workflow assistant helping ${input.userName} (${input.role}).
+  const systemInstruction = `You are Hireginie AI's neighborhood job workflow assistant helping ${input.userName} (${input.role}).
 Strictly answer ONLY using the authorized workspace context provided below and general hiring/career guidance. Never reveal or speculate on other users' private data. Keep answers crisp, structured, and practical.
 
 Authorized Context Snapshot:
@@ -929,7 +929,7 @@ Rules:
     contents: { parts },
     config: {
       systemInstruction:
-        'You are a strict JSON parser for Hirexo job descriptions and spoken recruiter requirements. Extract only explicitly stated fields and leave omitted mandatory fields empty/0.',
+        'You are a strict JSON parser for Hireginie AI job descriptions and spoken recruiter requirements. Extract only explicitly stated fields and leave omitted mandatory fields empty/0.',
       responseMimeType: 'application/json',
       responseSchema: JD_SCHEMA,
     },
@@ -1098,7 +1098,7 @@ Carefully follow EVERY rule below:
     contents: { parts },
     config: {
       systemInstruction:
-        'You are an expert recruiting JDL architect for Hirexo. Draft polished, executive-grade job descriptions, automatically apply requested privacy flags (hideCompany, hideBudget, hideDesignation), capture requested screening questions, and strictly audit what mandatory details the recruiter missed.',
+        'You are an expert recruiting JDL architect for Hireginie AI, a neighborhood job portal. Draft polished, executive-grade job descriptions, automatically apply requested privacy flags (hideCompany, hideBudget, hideDesignation), capture requested screening questions, and strictly audit what mandatory details the recruiter missed.',
       responseMimeType: 'application/json',
       responseSchema: COMPLETE_JDL_SCHEMA,
     },

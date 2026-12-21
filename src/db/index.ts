@@ -19,7 +19,7 @@ function createPgliteInstance(memoryOnly = false): PGlite {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     return new PGlite(DATA_DIR);
   } catch (err) {
-    console.warn('[Hirexo DB] Disk pgdata unavailable, falling back to in-memory PGlite:', err);
+    console.warn('[Hireginie DB] Disk pgdata unavailable, falling back to in-memory PGlite:', err);
     return new PGlite();
   }
 }
@@ -67,7 +67,7 @@ export async function resetPgliteClient(options?: {
         }
       }
     } catch (err) {
-      console.warn('[Hirexo DB] Could not clear pgdata directory during recovery:', err);
+      console.warn('[Hireginie DB] Could not clear pgdata directory during recovery:', err);
     }
   }
 

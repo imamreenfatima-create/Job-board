@@ -278,7 +278,7 @@ export const emailLogs = pgTable('email_logs', {
   subject: text('subject').notNull(),
   body: text('body').notNull(),
   status: text('status').notNull().default('logged'), // 'sent' | 'logged' | 'failed'
-  provider: text('provider').notNull().default('hirexo-mailer'),
+  provider: text('provider').notNull().default('hireginie-mailer'),
   triggerType: text('trigger_type').notNull().default('weekly_auto'), // 'weekly_auto' | 'manual_admin'
   createdAt: text('created_at').notNull(),
 });

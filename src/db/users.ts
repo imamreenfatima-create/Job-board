@@ -109,7 +109,7 @@ export async function getOrCreateUser(params: {
       : 'candidate';
 
     const displayName =
-      (params.name || '').trim() || cleanEmail.split('@')[0] || 'Hirexo User';
+      (params.name || '').trim() || cleanEmail.split('@')[0] || 'Hireginie AI User';
     let companyId: string | null = null;
     if (initialRole === 'recruiter' || initialRole === 'admin') {
       if (globalSettings?.demoMode) {

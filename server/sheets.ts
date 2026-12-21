@@ -83,7 +83,7 @@ function readLocalSheetConfig(): SheetConnectionInfo | null {
     return {
       spreadsheetId: envId,
       spreadsheetUrl: `https://docs.google.com/spreadsheets/d/${envId}/edit`,
-      title: 'Hirexo Backend Database',
+      title: 'Hireginie AI Backend Database',
       lastSyncedAt: new Date().toISOString(),
     };
   }
@@ -135,7 +135,7 @@ async function saveSheetConnection(user: User, info: SheetConnectionInfo): Promi
       createdAt: new Date().toISOString(),
     });
   } catch (err) {
-    console.warn('[Hirexo Sheets] Audit log write skipped during saveSheetConnection:', err);
+    console.warn('[Hireginie Sheets] Audit log write skipped during saveSheetConnection:', err);
   }
 }
 
@@ -179,7 +179,7 @@ async function ensureRequiredTabs(
     spreadsheetId: meta.spreadsheetId,
     spreadsheetUrl:
       meta.spreadsheetUrl || `https://docs.google.com/spreadsheets/d/${meta.spreadsheetId}/edit`,
-    title: meta.properties?.title || 'Hirexo Backend Database',
+    title: meta.properties?.title || 'Hireginie AI Backend Database',
     tabs: [...Array.from(existingTabs), ...missingTabs],
   };
 }
@@ -212,7 +212,7 @@ export async function connectOrCreateSheet(
       method: 'POST',
       body: JSON.stringify({
         properties: {
-          title: opts.title?.trim() || 'Hirexo Backend Database',
+          title: opts.title?.trim() || 'Hireginie AI Backend Database',
         },
         sheets: REQUIRED_TABS.map((title) => ({
           properties: { title },
@@ -224,7 +224,7 @@ export async function connectOrCreateSheet(
       spreadsheetUrl:
         created.spreadsheetUrl ||
         `https://docs.google.com/spreadsheets/d/${created.spreadsheetId}/edit`,
-      title: created.properties?.title || 'Hirexo Backend Database',
+      title: created.properties?.title || 'Hireginie AI Backend Database',
       tabs: (created.sheets || []).map((s) => s.properties?.title || '').filter(Boolean),
     };
   }

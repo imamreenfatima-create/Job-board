@@ -4,7 +4,6 @@ import path from 'node:path';
 import dotenv from 'dotenv';
 import express from 'express';
 import { and, eq } from 'drizzle-orm';
-import { createServer as createViteServer } from 'vite';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Modality, type LiveServerMessage } from '@google/genai';
 import { db } from './src/db/index.ts';
@@ -67,7 +66,7 @@ async function resolveAppUserFromRequest(
   }
   return getOrCreateUser({
     uid: decoded.uid,
-    email: decoded.email || `${decoded.uid}@hirexo.local`,
+    email: decoded.email || `${decoded.uid}@hireginie.local`,
     name: decoded.name,
     avatarUrl: decoded.picture,
     requestedRole: extra?.requestedRole,
@@ -999,6 +998,7 @@ async function bootstrap() {
       res.sendFile(indexPath);
     });
   } else {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -1028,7 +1028,7 @@ async function bootstrap() {
         : await adminAuth.verifyIdToken(token);
       const user = await getOrCreateUser({
         uid: decoded.uid,
-        email: decoded.email || `${decoded.uid}@hirexo.local`,
+        email: decoded.email || `${decoded.uid}@hireginie.local`,
         name: decoded.name,
         avatarUrl: 'picture' in decoded ? decoded.picture : undefined,
       });
@@ -1203,7 +1203,7 @@ ${contextSummary}`,
 
     // Warm up and self-heal DB immediately on boot
     ensureSeeded().catch((err) =>
-      console.error('[Hirexo DB] Startup initialization warning:', err)
+      console.error('[Hireginie DB] Startup initialization warning:', err)
     );
 
     // Run weekly availability reminder sweep shortly after boot and every 6 hours
@@ -1212,19 +1212,22 @@ ${contextSummary}`,
         .then((res) => {
           if (res.sentCount > 0) {
             console.log(
-              `[Hirexo Mailer] Dispatched ${res.sentCount} weekly Notice Period / LWD reminder email(s).`
+              `[Hireginie Mailer] Dispatched ${res.sentCount} weekly Notice Period / LWD reminder email(s).`
             );
           }
         })
-        .catch((err) => console.error('[Hirexo Mailer] Startup sweep error:', err));
+        .catch((err) => console.error('[Hireginie Mailer] Startup sweep error:', err));
     }, 12_000);
 
     setInterval(() => {
       runWeeklyAvailabilityReminderSweep('weekly_auto').catch((err) =>
-        console.error('[Hirexo Mailer] Recurring sweep error:', err)
+        console.error('[Hireginie Mailer] Recurring sweep error:', err)
       );
     }, 6 * 60 * 60 * 1000);
   });
 }
 
-bootstrap();
+bootstrap().catch((err) => {
+  console.error('[Hireginie Server] Fatal startup error:', err);
+  process.exit(1);
+});

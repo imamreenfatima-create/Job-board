@@ -77,7 +77,7 @@ export async function sendAvailabilityReminderEmail(params: {
   const appUrl =
     process.env.APP_URL && /^https?:\/\//i.test(process.env.APP_URL)
       ? process.env.APP_URL
-      : 'https://hirexo.io';
+      : 'https://hireginie.ai';
 
   const firstName = (params.recipientName || 'Candidate').split(' ')[0];
   const mncNote = params.previousMnc ? ` (${params.previousMnc})` : '';
@@ -85,33 +85,33 @@ export async function sendAvailabilityReminderEmail(params: {
     params.noticePeriodDays === 0 ? 'Immediate Joiner (0 days)' : `${params.noticePeriodDays} days`;
   const lwdText = params.lastWorkingDay || 'Not set yet';
 
-  const subject = `Action Required: Confirm your Weekly Notice Period & Last Working Day on Hirexo`;
+  const subject = `Action Required: Confirm your Weekly Availability on Hireginie AI`;
   const body = [
     `Hi ${firstName},`,
     ``,
-    `It has been ${Math.max(7, Math.floor(params.daysSinceUpdate))} day(s) since you last confirmed your availability on Hirexo — the global hiring network for laid-off MNC professionals${mncNote}.`,
+    `It has been ${Math.max(7, Math.floor(params.daysSinceUpdate))} day(s) since you last confirmed your availability on Hireginie AI — the neighborhood job network connecting local talent with nearby hiring teams${mncNote}.`,
     ``,
-    `Recruiters actively filter for verified immediate & short-notice candidates. Please review and confirm your current status so your profile stays prioritized:`,
+    `Nearby recruiters filter for verified immediate & short-notice candidates. Please review and confirm your current status so your profile stays prioritized:`,
     `• Current Notice Period: ${noticeText}`,
     `• Last Working Day: ${lwdText}`,
     ``,
     `Update in 1 click here: ${appUrl}`,
     ``,
-    `— Hirexo Talent Operations`,
+    `— Hireginie AI Talent Operations`,
   ].join('\n');
 
   const smtp = getSmtpTransporter();
   if (!smtp) {
     return {
       status: 'logged',
-      provider: 'hirexo-inapp-mailer',
+      provider: 'hireginie-inapp-mailer',
       subject,
       body,
     };
   }
 
   try {
-    const from = process.env.SMTP_FROM?.trim() || 'Hirexo Alerts <alerts@hirexo.io>';
+    const from = process.env.SMTP_FROM?.trim() || 'Hireginie AI Alerts <alerts@hireginie.ai>';
     await smtp.transporter.sendMail({
       from,
       to: params.recipientEmail,
@@ -239,7 +239,7 @@ export async function runWeeklyAvailabilityReminderSweep(
     await db.insert(auditLogs).values({
       id: genId('aud'),
       actorId: 'system',
-      actorEmail: 'scheduler@hirexo.io',
+      actorEmail: 'scheduler@hireginie.ai',
       actorRole: 'system',
       action: 'availability.weeklyReminder',
       entity: 'CandidateProfile',
