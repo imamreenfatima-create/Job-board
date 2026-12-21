@@ -6,7 +6,7 @@ import express from 'express';
 import { and, eq } from 'drizzle-orm';
 import { WebSocketServer, WebSocket } from 'ws';
 import { Modality, type LiveServerMessage } from '@google/genai';
-import { db } from './src/db/index.ts';
+import { db, isExternalPostgresConfigured } from './src/db/index.ts';
 import {
   applications,
   candidateProfiles,
@@ -1197,8 +1197,9 @@ ${contextSummary}`,
     const hasSheetId = Boolean(process.env.GOOGLE_SHEET_ID);
     const hasSmtp = Boolean(process.env.SMTP_HOST || process.env.SMTP_URL);
     console.log(`Hireginie AI server listening on http://localhost:${port} (${mode})`);
+    const dbMode = isExternalPostgresConfigured() ? 'postgres' : 'pglite';
     console.log(
-      `[Config] Gemini=${hasGemini ? 'on' : 'off'} | Maps=${hasMaps ? 'on' : 'off'} | SheetID=${hasSheetId ? 'set' : 'via-UI'} | SMTP=${hasSmtp ? 'on' : 'off'}`
+      `[Config] DB=${dbMode} | Gemini=${hasGemini ? 'on' : 'off'} | Maps=${hasMaps ? 'on' : 'off'} | SheetID=${hasSheetId ? 'set' : 'via-UI'} | SMTP=${hasSmtp ? 'on' : 'off'}`
     );
 
     // Warm up and self-heal DB immediately on boot

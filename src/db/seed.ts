@@ -1,4 +1,11 @@
-import { db, getPgliteClient, resetPgliteClient } from './index.ts';
+import {
+  db,
+  ensureDbReady,
+  executeRawSql,
+  isExternalPostgresConfigured,
+  queryRawRows,
+  resetPgliteClient,
+} from './index.ts';
 import {
   applications,
   auditLogs,
@@ -322,13 +329,12 @@ const MIGRATION_STATEMENTS: string[] = [
 
 async function ensureTablesExist(): Promise<void> {
   if (tablesReady) return;
-  const client = getPgliteClient();
-  await client.waitReady;
+  await ensureDbReady();
 
-  const existingRes = await client.query<{ tablename: string }>(
+  const rows = await queryRawRows<{ tablename: string }>(
     `SELECT tablename FROM pg_tables WHERE schemaname = 'public'`
   );
-  const rawNames = existingRes.rows.map((r) => r.tablename);
+  const rawNames = rows.map((r) => r.tablename);
   const existingTables = new Set(rawNames);
   if (rawNames.length !== existingTables.size) {
     throw new Error('Corrupted catalog detected (duplicate pg_tables entries)');
@@ -336,11 +342,11 @@ async function ensureTablesExist(): Promise<void> {
 
   for (const [tableName, ddl] of TABLE_DDL) {
     if (!existingTables.has(tableName)) {
-      await client.exec(ddl);
+      await executeRawSql(ddl);
     }
   }
   for (const stmt of MIGRATION_STATEMENTS) {
-    await client.exec(stmt);
+    await executeRawSql(stmt);
   }
   tablesReady = true;
 }
@@ -1736,7 +1742,12 @@ export async function ensureSeeded(forceReset = false): Promise<void> {
   seedPromise = (async () => {
     try {
       await runSeedPass(forceReset);
-    } catch {
+    } catch (firstErr) {
+      if (isExternalPostgresConfigured()) {
+        seedPromise = null;
+        console.error('[Hireginie DB] External PostgreSQL seed/init error:', firstErr);
+        throw firstErr;
+      }
       console.log('[Hireginie DB] Rebuilding local database store cleanly...');
       tablesReady = false;
       seededChecked = false;

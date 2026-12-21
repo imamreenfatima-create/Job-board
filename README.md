@@ -16,7 +16,7 @@ Production build & run:
 
 ```bash
 npm run build
-NODE_ENV=production node --max-old-space-size=256 dist-server/server.mjs
+MALLOC_ARENA_MAX=2 NODE_ENV=production node --max-old-space-size=192 dist-server/boot.mjs
 ```
 
 Health check endpoint: `GET /api/health` → `{ "ok": true, "data": { "service": "Hireginie Job Board", "version": "2.0.0" } }`
@@ -33,11 +33,12 @@ A ready-to-use **`render.yaml`** blueprint is included in this repository.
    - **Runtime:** `Node`
    - **Plan:** `Free`
    - **Build Command:** `npm install --include=dev --legacy-peer-deps && npm run build`
-   - **Start Command:** `NODE_ENV=production node --max-old-space-size=256 dist-server/server.mjs`
+   - **Start Command:** `MALLOC_ARENA_MAX=2 NODE_ENV=production node --max-old-space-size=192 dist-server/boot.mjs`
    - **Health Check Path:** `/api/health`
-4. Open **Environment** in Render and fill in only the optional keys you want (table below).
+4. Open **Environment** in Render and fill in only the optional keys you want (table below).  
+   *(Optional: add a free external Postgres `DATABASE_URL` from Neon/Supabase/Render Postgres to cut RAM even further from ~300 MB down to ~187 MB with persistent cloud storage.)*
 5. Click **Create Web Service** and share your public `https://<your-app>.onrender.com` URL.  
-   *(Free Render instances sleep after 15 minutes of inactivity and wake in ~30 seconds on the first visit. `npm run build` pre-compiles `server.ts` into `dist-server/server.mjs` and pre-initializes the built-in database so runtime memory stays well under Render's 512 MB limit.)*
+   *(Free Render instances sleep after 15 minutes of inactivity and wake in ~30 seconds on the first visit. `npm run build` pre-compiles the server into `dist-server/boot.mjs` + `server.mjs` and pre-initializes the built-in database so runtime memory stays well under Render's 512 MB limit.)*
 
 ---
 
