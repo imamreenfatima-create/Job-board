@@ -24,6 +24,7 @@ import {
 import { callAiEndpoint, callRpc, fetchMapsConfig } from '../lib/api';
 import { useToast } from '../context/ToastContext';
 import { RollingNumber, SectionHeader } from '../components/ui/EditorialPrimitives';
+import { LeafletFallbackMap } from '../components/LeafletFallbackMap';
 import type { Job } from '../types';
 
 const CITY_CENTERS = [
@@ -730,19 +731,29 @@ export function NearbyExplorerPage({
 
         <div className="md:col-span-7 rounded-[10px] border border-[var(--hg-border)] overflow-hidden min-h-[540px] bg-[var(--hg-muted)] relative">
           {!mapsApiKey ? (
-            <div className="h-[540px] flex flex-col items-center justify-center p-8 text-center space-y-2">
-              <Compass className="w-8 h-8 text-[var(--hg-accent)]" />
-              <p className="font-serif-display text-lg font-semibold text-[var(--hg-fg)]">
-                {mapsKeyChecked
-                  ? 'Google Maps Preview Unavailable'
-                  : 'Initializing Google Maps...'}
-              </p>
-              <p className="text-xs text-[var(--hg-muted-fg)] max-w-md">
-                {mapsKeyChecked
-                  ? 'Configure a Google Maps API key in environment secrets to enable live interactive tiles and Routes API polylines. Distance rings, job listings, and Gemini Area Insights remain available.'
-                  : 'Loading Google Maps Platform configuration.'}
-              </p>
-            </div>
+            !mapsKeyChecked ? (
+              <div className="h-[540px] flex flex-col items-center justify-center p-8 text-center space-y-2">
+                <Compass className="w-8 h-8 text-[var(--hg-accent)] animate-pulse" />
+                <p className="font-serif-display text-lg font-semibold text-[var(--hg-fg)]">
+                  Loading neighborhood map...
+                </p>
+              </div>
+            ) : (
+              <LeafletFallbackMap
+                origin={origin}
+                radiusKm={radiusKm}
+                jobs={jobs}
+                selectedJob={selectedJob}
+                infoJobId={infoJobId}
+                mode={mode}
+                onSelectJob={(j) => {
+                  setSelectedJob(j);
+                  setInfoJobId(j.id);
+                }}
+                onCloseInfo={() => setInfoJobId(null)}
+                onOpenModal={onSelectJob}
+              />
+            )
           ) : (
             <APIProvider apiKey={mapsApiKey} libraries={['marker', 'routes', 'geocoding']}>
               <GoogleMap

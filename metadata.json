@@ -1,6 +1,6 @@
 {
   "name": "Hireginie",
   "description": "Neighborhood job portal connecting local professionals and nearby hiring teams with live commute maps, verified availability, and AI intake.",
-  "requestFramePermissions": ["microphone", "geolocation"],
+  "requestFramePermissions": ["microphone", "camera", "geolocation"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
