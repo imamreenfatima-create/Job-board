@@ -6,6 +6,7 @@ import { modalVariants } from '../lib/motion';
 import { MatchRing } from './ui/EditorialPrimitives';
 import { MicTranscribeButton } from './MicTranscribeButton';
 import { useToast } from '../context/ToastContext';
+import { JobDescriptionView } from './JobDescriptionView';
 import type { Job } from '../types';
 
 interface JobDetailModalProps {
@@ -170,8 +171,12 @@ export function JobDetailModal({
             </div>
 
             {/* Description */}
-            <div className="border-t border-[var(--hg-border)] pt-5 space-y-3 text-sm leading-relaxed text-[var(--hg-fg)] whitespace-pre-wrap">
-              {job.description}
+            <div className="border-t border-[var(--hg-border)] pt-5">
+              <JobDescriptionView
+                description={job.description}
+                jobTitle={job.title}
+                showLetterhead
+              />
             </div>
 
             {/* Pre-Application Enquiry */}

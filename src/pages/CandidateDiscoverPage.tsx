@@ -20,6 +20,7 @@ import { staggerContainer, staggerItem } from '../lib/motion';
 import { MatchRing, SectionHeader, SkeletonRows } from '../components/ui/EditorialPrimitives';
 import { MicTranscribeButton } from '../components/MicTranscribeButton';
 import { clearSnooze, getAvailabilityFreshness } from '../lib/availabilityScheduler';
+import { getJobSummarySnippet } from '../lib/jdFormat';
 import type { CandidateProfile, Job, ParsedResumeResult } from '../types';
 
 export function CandidateDiscoverPage({
@@ -606,7 +607,7 @@ export function CandidateDiscoverPage({
                   </div>
 
                   <p className="text-xs text-[var(--hg-muted-fg)] line-clamp-2 leading-relaxed">
-                    {job.description}
+                    {getJobSummarySnippet(job.description)}
                   </p>
 
                   <p className="text-xs text-[var(--hg-fg)]">

@@ -48,6 +48,35 @@ function WorkspaceShell() {
 
   const lwdScheduler = useLastWorkingDayScheduler({ user, profile });
 
+  const syncJobUrlParam = (jobId: string | null) => {
+    try {
+      const url = new URL(window.location.href);
+      if (jobId) {
+        url.searchParams.set('job', jobId);
+      } else {
+        url.searchParams.delete('job');
+      }
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    } catch {
+      // Ignore history API errors
+    }
+  };
+
+  const openJobById = async (jobId: string) => {
+    const cleanId = jobId.trim();
+    if (!cleanId) return;
+    try {
+      const res = await callRpc<{ job: Job }>('jobs.get', { jobId: cleanId });
+      if (res?.job) {
+        setSelectedJob(res.job);
+        syncJobUrlParam(res.job.id);
+      }
+    } catch {
+      // If job no longer exists or is inaccessible, fall back quietly to discover view
+      setActiveView('discover');
+    }
+  };
+
   useEffect(() => {
     if (!user) return;
     if (user.role === 'candidate') {
@@ -58,6 +87,18 @@ function WorkspaceShell() {
       setActiveView('admin-overview');
     }
   }, [user?.id, user?.role, needsOnboarding]);
+
+  useEffect(() => {
+    if (!user) return;
+    try {
+      const linkedJobId = new URLSearchParams(window.location.search).get('job');
+      if (linkedJobId) {
+        void openJobById(linkedJobId);
+      }
+    } catch {
+      // Ignore invalid URL query params
+    }
+  }, [user?.id]);
 
   if (loading) {
     return (
@@ -241,7 +282,10 @@ function WorkspaceShell() {
 
         {activeView === 'discover' && (
           <CandidateDiscoverPage
-            onSelectJob={(job) => setSelectedJob(job)}
+            onSelectJob={(job) => {
+              setSelectedJob(job);
+              syncJobUrlParam(job.id);
+            }}
             onOpenBuilder={(step) => {
               setBuilderStep(step);
               setActiveView('builder');
@@ -251,7 +295,12 @@ function WorkspaceShell() {
         )}
 
         {activeView === 'nearby' && (
-          <NearbyExplorerPage onSelectJob={(job) => setSelectedJob(job)} />
+          <NearbyExplorerPage
+            onSelectJob={(job) => {
+              setSelectedJob(job);
+              syncJobUrlParam(job.id);
+            }}
+          />
         )}
 
         {activeView === 'applications' && (
@@ -259,7 +308,12 @@ function WorkspaceShell() {
         )}
 
         {activeView === 'saved' && (
-          <SavedJobsPage onSelectJob={(job) => setSelectedJob(job)} />
+          <SavedJobsPage
+            onSelectJob={(job) => {
+              setSelectedJob(job);
+              syncJobUrlParam(job.id);
+            }}
+          />
         )}
 
         {activeView === 'profile' && (
@@ -355,9 +409,13 @@ function WorkspaceShell() {
 
       <JobDetailModal
         job={selectedJob}
-        onClose={() => setSelectedJob(null)}
+        onClose={() => {
+          setSelectedJob(null);
+          syncJobUrlParam(null);
+        }}
         onApplied={() => {
           setSelectedJob(null);
+          syncJobUrlParam(null);
           setActiveView('applications');
         }}
         onToggleSave={async (jobId) => {
@@ -383,7 +441,7 @@ function WorkspaceShell() {
         }}
       />
 
-      <AiAssistantWidget />
+      <AiAssistantWidget onOpenJobById={openJobById} />
     </div>
   );
 }

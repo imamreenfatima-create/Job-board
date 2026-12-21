@@ -24,6 +24,11 @@ import {
   users,
 } from './schema.ts';
 import { eq } from 'drizzle-orm';
+import {
+  formatHireginieJobDescription,
+  needsJdFormatMigration,
+  normalizeExistingJobDescription,
+} from '../lib/jdFormat.ts';
 
 let seedPromise: Promise<void> | null = null;
 let seededChecked = false;
@@ -569,11 +574,41 @@ async function runSeedPass(forceReset: boolean): Promise<void> {
           .where(eq(users.email, 'imamreenfatima@gmail.com'));
       };
 
+      const migrateJobDescriptionsToHireginieFormat = async () => {
+        const allJobs = await db.select().from(jobs);
+        for (const j of allJobs) {
+          if (!needsJdFormatMigration(j.description)) continue;
+          const formatted = normalizeExistingJobDescription({
+            title: j.title,
+            designation: j.designation,
+            companyName: j.companyName,
+            hideCompany: j.hideCompany,
+            hideDesignation: j.hideDesignation,
+            hideBudget: j.hideBudget,
+            industry: j.industry,
+            workMode: j.workMode,
+            locations: Array.isArray(j.locations) ? (j.locations as string[]) : [],
+            minExp: j.minExp,
+            maxExp: j.maxExp,
+            education: j.education,
+            skills: Array.isArray(j.skills) ? (j.skills as string[]) : [],
+            description: j.description,
+          });
+          if (formatted && formatted !== j.description) {
+            await db
+              .update(jobs)
+              .set({ description: formatted, updatedAt: new Date().toISOString() })
+              .where(eq(jobs.id, j.id));
+          }
+        }
+      };
+
       if (existingSettings.length > 0 && !forceReset) {
         await migrateLegacyAdmin();
         await seedDefaultInterviews();
         await seedDefaultAppTags();
         await seedLayoffMncUpdates();
+        await migrateJobDescriptionsToHireginieFormat();
         seededChecked = true;
         return;
       }
@@ -1054,8 +1089,31 @@ async function runSeedPass(forceReset: boolean): Promise<void> {
               'PostgreSQL',
               'Performance Optimization',
             ],
-            description:
-              '### Role Summary\nOwn the core web workspace at Kestrel Labs, crafting responsive telemetry consoles, multi-step AI workflow builders, and crisp data tables.\n\n### Key Responsibilities\n- Architect modular React 19 and TypeScript interfaces with sub-100ms interaction latency.\n- Partner directly with design and backend systems teams to ship zero-downtime releases.\n- Establish automated accessibility and visual regression checks across all product modules.\n\n### Requirements\n- 4+ years building complex browser applications with TypeScript and React.\n- Strong grasp of state architecture, browser rendering, and REST/streaming APIs.\n\n### Benefits\n- Competitive base salary + meaningful equity grant.\n- Comprehensive family health insurance and annual learning stipend.',
+            description: formatHireginieJobDescription({
+              title: 'Senior Frontend Engineer — Platform Architecture',
+              aboutClient:
+                'Kestrel Labs is an enterprise AI company building reliable telemetry consoles, multi-step workflow builders, and high-density operational workspaces for modern engineering teams.',
+              locations: ['Indiranagar, Bengaluru'],
+              minExp: 4,
+              maxExp: 8,
+              education: 'B.Tech / B.E. or equivalent practical experience',
+              aboutRole:
+                'We are looking for a Senior Frontend Engineer to own the core web workspace at Kestrel Labs. You will architect fast, accessible React and TypeScript interfaces powering mission-critical enterprise workflows.',
+              responsibilities: [
+                'Architect modular React 19 and TypeScript interfaces with sub-100ms interaction latency.',
+                'Partner directly with design and backend systems teams to ship zero-downtime releases.',
+                'Build crisp data tables, multi-step AI workflow builders, and responsive monitoring views.',
+                'Establish automated accessibility and visual regression checks across all product modules.',
+                'Mentor engineers through code reviews, architecture notes, and performance profiling.',
+              ],
+              requirements: [
+                '4 - 8 years of experience building complex browser applications with TypeScript and React.',
+                'Strong grasp of state architecture, browser rendering, Tailwind CSS, and REST/streaming APIs.',
+                'Comfort working closely with Node.js and PostgreSQL-backed product teams.',
+                'Track record of optimizing Core Web Vitals and maintaining accessible UI systems.',
+                'Comprehensive family health insurance and annual learning stipend provided.',
+              ],
+            }),
             postingType: 'premium',
             premiumCreditUsed: true,
             screeningQuestions: [
@@ -1107,8 +1165,28 @@ async function runSeedPass(forceReset: boolean): Promise<void> {
             hideBudget: false,
             education: 'B.Des / M.Des or equivalent portfolio',
             skills: ['Design Systems', 'Figma', 'Accessibility', 'Data Visualization', 'TypeScript'],
-            description:
-              '### Role Summary\nShape Kestrel Labs’ visual language and editorial component library across web dashboards and CLI companion interfaces.\n\n### Key Responsibilities\n- Lead end-to-end UX from discovery interviews to production design tokens.\n- Audit typography, contrast ratios, and high-density table ergonomics.\n\n### Requirements\n- 6+ years designing enterprise developer or analytics software.\n- Deep fluency in token-driven design systems and WCAG AA standards.',
+            description: formatHireginieJobDescription({
+              title: 'Staff Product Designer — Developer Surfaces',
+              aboutClient:
+                'Kestrel Labs develops enterprise AI software used by engineering and operations leaders who value clarity, speed, and dependable interfaces.',
+              locations: ['Koramangala, Bengaluru'],
+              minExp: 6,
+              maxExp: 11,
+              education: 'B.Des / M.Des or equivalent portfolio',
+              aboutRole:
+                'We are seeking a Staff Product Designer to shape Kestrel Labs’ visual language and editorial component library across web dashboards and CLI companion interfaces.',
+              responsibilities: [
+                'Lead end-to-end UX from discovery interviews through production design tokens.',
+                'Audit typography, contrast ratios, and high-density table ergonomics across workflows.',
+                'Partner with frontend engineers to maintain design-to-code parity inside Figma and React.',
+                'Define data visualization patterns for real-time telemetry and evaluation reports.',
+              ],
+              requirements: [
+                '6 - 11 years designing enterprise developer, infrastructure, or analytics software.',
+                'Deep fluency in token-driven design systems, Figma, and WCAG AA accessibility standards.',
+                'Working understanding of TypeScript/CSS constraints when partnering with engineering teams.',
+              ],
+            }),
             postingType: 'standard',
             premiumCreditUsed: false,
             screeningQuestions: [
@@ -1153,8 +1231,27 @@ async function runSeedPass(forceReset: boolean): Promise<void> {
             hideBudget: true,
             education: 'B.Tech / M.Tech in CS or related field',
             skills: ['Node.js', 'Go', 'PostgreSQL', 'Redis', 'Docker', 'Kubernetes'],
-            description:
-              '### Role Summary\nConfidential stealth initiative building deterministic job-queue scheduling and low-jitter control planes.\n\n### Key Responsibilities\n- Design fault-tolerant queue coordinators and multi-region failover protocols.\n- Instrument real-time latency budgets and memory profiling.\n\n### Requirements\n- 5+ years operating distributed backend services at scale.',
+            description: formatHireginieJobDescription({
+              title: 'Distributed Systems Engineer — Inference Control Plane',
+              aboutClient:
+                'Our client is a confidential Enterprise AI initiative building deterministic job-queue scheduling and low-jitter control planes for high-throughput workloads.',
+              locations: ['MG Road, Bengaluru'],
+              minExp: 5,
+              maxExp: 10,
+              education: 'B.Tech / M.Tech in CS or related field',
+              aboutRole:
+                'We are hiring a Distributed Systems Engineer to design and operate resilient orchestration infrastructure that keeps inference routing fast, predictable, and fault-tolerant.',
+              responsibilities: [
+                'Design fault-tolerant queue coordinators and multi-region failover protocols.',
+                'Instrument real-time latency budgets, backpressure controls, and memory profiling.',
+                'Lead incident reviews and capacity planning for high-concurrency backend services.',
+              ],
+              requirements: [
+                '5 - 10 years operating distributed backend services at production scale.',
+                'Strong fluency with Go or Node.js, PostgreSQL, Redis, Docker, and Kubernetes.',
+                'Comfortable collaborating on-site from MG Road, Bengaluru.',
+              ],
+            }),
             postingType: 'premium',
             premiumCreditUsed: true,
             screeningQuestions: [],
@@ -1191,8 +1288,28 @@ async function runSeedPass(forceReset: boolean): Promise<void> {
             hideBudget: false,
             education: 'Bachelor’s in Computer Science or Engineering',
             skills: ['Node.js', 'TypeScript', 'PostgreSQL', 'Redis', 'GraphQL'],
-            description:
-              '### Role Summary\nBuild idempotent ledger APIs and settlement reconciliation pipelines processing millions of daily payouts.\n\n### Key Responsibilities\n- Maintain strict double-entry accounting invariants and transactional lock boundaries.\n- Collaborate with compliance and partner banking integrations.\n\n### Requirements\n- 3+ years writing production TypeScript/Node.js or Java services backed by PostgreSQL.',
+            description: formatHireginieJobDescription({
+              title: 'Backend Engineer — Treasury Settlement APIs',
+              aboutClient:
+                'Meridian FinTech powers high-reliability treasury infrastructure, ledger accounting, and settlement pipelines for fast-growing businesses across India.',
+              locations: ['HSR Layout, Bengaluru', 'BKC, Mumbai'],
+              minExp: 3,
+              maxExp: 7,
+              education: 'Bachelor’s in Computer Science or Engineering',
+              aboutRole:
+                'Join Meridian FinTech to build idempotent ledger APIs and settlement reconciliation pipelines processing millions of daily payouts accurately and safely.',
+              responsibilities: [
+                'Maintain strict double-entry accounting invariants and transactional lock boundaries.',
+                'Design resilient GraphQL and REST APIs backed by PostgreSQL and Redis.',
+                'Collaborate with compliance, risk, and partner banking integration teams.',
+                'Monitor payout SLA health and automate reconciliation exception handling.',
+              ],
+              requirements: [
+                '3 - 7 years writing production TypeScript/Node.js or Java services backed by PostgreSQL.',
+                'Solid grasp of database transactions, idempotency keys, and concurrency patterns.',
+                'Experience with Redis caching and payment/fintech compliance workflows is a plus.',
+              ],
+            }),
             postingType: 'standard',
             premiumCreditUsed: false,
             screeningQuestions: [
@@ -1238,8 +1355,27 @@ async function runSeedPass(forceReset: boolean): Promise<void> {
             hideBudget: false,
             education: 'B.E. / B.Tech in CS, Robotics, or ECE',
             skills: ['React', 'TypeScript', 'WebSockets', 'Google Maps', 'Python'],
-            description:
-              '### Role Summary\nBuild real-time spatial floorplan maps and operator dispatch tools for autonomous warehouse fleets.\n\n### Key Responsibilities\n- Render live telemetry streams for 500+ concurrent robotics units.\n- Build diagnostic replay timelines and alert triage consoles.',
+            description: formatHireginieJobDescription({
+              title: 'Full-Stack Fleet Console Engineer',
+              aboutClient:
+                'Vektor Robotics builds autonomous warehouse robotics platforms and real-time operator tooling for enterprise logistics hubs.',
+              locations: ['Whitefield, Bengaluru'],
+              minExp: 3,
+              maxExp: 6,
+              education: 'B.E. / B.Tech in CS, Robotics, or ECE',
+              aboutRole:
+                'Build real-time spatial floorplan maps and operator dispatch tools that monitor and coordinate autonomous warehouse fleets around the clock.',
+              responsibilities: [
+                'Render live WebSocket telemetry streams for 500+ concurrent robotics units.',
+                'Build diagnostic replay timelines, routing overlays, and alert triage consoles.',
+                'Develop Python backend endpoints to support fleet diagnostics and command dispatch.',
+              ],
+              requirements: [
+                '3 - 6 years of full-stack engineering experience with React, TypeScript, and Python.',
+                'Experience with WebSockets, mapping libraries, or real-time operational dashboards.',
+                'Comfortable collaborating on-site with hardware engineers in Whitefield, Bengaluru.',
+              ],
+            }),
             postingType: 'standard',
             premiumCreditUsed: false,
             screeningQuestions: [],
@@ -1276,8 +1412,27 @@ async function runSeedPass(forceReset: boolean): Promise<void> {
             hideBudget: false,
             education: 'Any degree with strong technical portfolio',
             skills: ['TypeScript', 'Technical Writing', 'Docker', 'PostgreSQL', 'Open Source'],
-            description:
-              '### Role Summary\nAuthor crisp architectural guides, reference starter repositories, and live workshops for distributed storage teams.\n\n### Key Responsibilities\n- Ship reproducible sample apps and SDK migration playbooks.\n- Partner with product engineering to refine developer onboarding.',
+            description: formatHireginieJobDescription({
+              title: 'Developer Advocate & Technical Writer',
+              aboutClient:
+                'Solstice Cloud provides modern distributed storage and developer infrastructure designed for high-velocity engineering teams.',
+              locations: ['Remote (India)', 'HITEC City, Hyderabad'],
+              minExp: 3,
+              maxExp: 7,
+              education: 'Any degree with strong technical portfolio',
+              aboutRole:
+                'Author crisp architectural guides, reference starter repositories, and live workshops that help developers adopt distributed cloud tools effortlessly.',
+              responsibilities: [
+                'Ship reproducible sample apps, quickstarts, and SDK migration playbooks.',
+                'Partner with product engineering to refine developer onboarding and API ergonomics.',
+                'Host community workshops and engage constructively across open-source channels.',
+              ],
+              requirements: [
+                '3 - 7 years of technical writing, developer advocacy, or software engineering experience.',
+                'Hands-on comfort with TypeScript, Docker, PostgreSQL, and Git-based workflows.',
+                'Portfolio of published guides, documentation, or open-source contributions.',
+              ],
+            }),
             postingType: 'standard',
             premiumCreditUsed: false,
             screeningQuestions: [],
@@ -1314,8 +1469,27 @@ async function runSeedPass(forceReset: boolean): Promise<void> {
             hideBudget: false,
             education: 'B.Tech / M.S. in CS or Data Science',
             skills: ['Python', 'TypeScript', 'LLM Evaluation', 'Structured Outputs', 'PostgreSQL'],
-            description:
-              '### Role Summary\nBuild deterministic evaluation harnesses, JSON-schema guardrails, and benchmark suites for enterprise AI agents.',
+            description: formatHireginieJobDescription({
+              title: 'AI Evaluation & Applied ML Engineer',
+              aboutClient:
+                'Kestrel Labs builds enterprise AI workflow platforms focused on measurable accuracy, deterministic guardrails, and production reliability.',
+              locations: ['Bellandur, Bengaluru'],
+              minExp: 2,
+              maxExp: 5,
+              education: 'B.Tech / M.S. in CS or Data Science',
+              aboutRole:
+                'Build deterministic evaluation harnesses, JSON-schema guardrails, and automated benchmark suites for enterprise AI workflows and agents.',
+              responsibilities: [
+                'Design repeatable offline and online evaluation pipelines across task categories.',
+                'Develop structured output validators and regression gates for model upgrades.',
+                'Collaborate with product teams to translate failure modes into measurable fixes.',
+              ],
+              requirements: [
+                '2 - 5 years working with Python, TypeScript, and PostgreSQL in production.',
+                'Hands-on experience with LLM evaluation, prompt testing, or applied ML systems.',
+                'Strong analytical rigor and attention to reproducible benchmarking.',
+              ],
+            }),
             postingType: 'standard',
             premiumCreditUsed: false,
             screeningQuestions: [],
@@ -1349,8 +1523,27 @@ async function runSeedPass(forceReset: boolean): Promise<void> {
             hideBudget: false,
             education: 'B.Tech / B.E. in CS or Data Engineering',
             skills: ['Python', 'Apache Spark', 'SQL', 'Kafka', 'Airflow', 'dbt', 'PostgreSQL'],
-            description:
-              '### Role Summary\nOwn streaming telemetry ingestion, Spark lakehouse jobs, and dbt warehouse modeling at Kestrel Labs.',
+            description: formatHireginieJobDescription({
+              title: 'Data Engineer — Telemetry Pipelines',
+              aboutClient:
+                'Kestrel Labs builds enterprise AI telemetry and workflow infrastructure powering real-time analytics across high-scale deployments.',
+              locations: ['Indiranagar, Bengaluru'],
+              minExp: 3,
+              maxExp: 7,
+              education: 'B.Tech / B.E. in CS or Data Engineering',
+              aboutRole:
+                'Own streaming telemetry ingestion, Spark lakehouse jobs, and dbt warehouse modeling that keep Kestrel Labs’ analytics accurate and fast.',
+              responsibilities: [
+                'Architect streaming Kafka pipelines and resilient Apache Spark batch transforms.',
+                'Maintain clean, tested dbt data models and Airflow orchestration schedules.',
+                'Ensure data quality monitoring, schema evolution safety, and query efficiency.',
+              ],
+              requirements: [
+                '3 - 7 years of data engineering experience with Python, SQL, Spark, Kafka, and Airflow.',
+                'Strong warehouse modeling experience using dbt and PostgreSQL.',
+                'Comfort working hybrid from Indiranagar, Bengaluru.',
+              ],
+            }),
             postingType: 'standard',
             premiumCreditUsed: false,
             screeningQuestions: [],
@@ -1394,8 +1587,28 @@ async function runSeedPass(forceReset: boolean): Promise<void> {
               'System Architecture',
               'Roadmap Planning',
             ],
-            description:
-              '### Role Summary\nLead 3 platform engineering squads delivering high-availability inference routing and multi-tenant control planes.',
+            description: formatHireginieJobDescription({
+              title: 'Engineering Manager — Platform Systems',
+              aboutClient:
+                'Kestrel Labs is an enterprise AI company delivering high-availability control planes and developer platforms for demanding enterprise customers.',
+              locations: ['Indiranagar, Bengaluru'],
+              minExp: 8,
+              maxExp: 14,
+              education: 'B.Tech / M.Tech or equivalent leadership experience',
+              aboutRole:
+                'Lead 3 platform engineering squads delivering high-availability inference routing and multi-tenant control planes while growing strong technical leaders.',
+              responsibilities: [
+                'Manage, coach, and grow multiple platform engineering squads.',
+                'Drive quarterly roadmap planning, reliability SLAs, and cross-team delivery.',
+                'Review core architectural proposals across Kubernetes, Go, and distributed systems.',
+                'Partner with recruiting and product leadership to scale high-trust teams.',
+              ],
+              requirements: [
+                '8 - 14 years of software engineering experience including 3+ years managing engineers.',
+                'Strong foundation in distributed system architecture, Go, and Kubernetes.',
+                'Proven track record delivering platform reliability and mentoring senior ICs.',
+              ],
+            }),
             postingType: 'premium',
             premiumCreditUsed: true,
             screeningQuestions: [],

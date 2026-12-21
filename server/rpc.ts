@@ -21,6 +21,7 @@ import {
 import { ensureSeeded } from '../src/db/seed.ts';
 import { rowToUser } from '../src/db/users.ts';
 import { computeCandidateTrustScore } from '../src/lib/trustScore.ts';
+import { normalizeExistingJobDescription, stripMarkdownHashtags } from '../src/lib/jdFormat.ts';
 import { rowToEmailLog, runWeeklyAvailabilityReminderSweep } from './email.ts';
 import type {
   Application,
@@ -1766,7 +1767,10 @@ export async function handleRpcAction(
               hideBudget: Boolean(payload.hideBudget ?? existing.hideBudget),
               education: payload.education ?? existing.education,
               skills: Array.isArray(payload.skills) ? payload.skills : existing.skills,
-              description: payload.description ?? existing.description,
+              description:
+                payload.description !== undefined
+                  ? stripMarkdownHashtags(String(payload.description || '')).trim()
+                  : existing.description,
               postingType: payload.postingType ?? existing.postingType,
               screeningQuestions: Array.isArray(payload.screeningQuestions)
                 ? payload.screeningQuestions
@@ -1810,7 +1814,7 @@ export async function handleRpcAction(
             hideBudget: Boolean(payload.hideBudget),
             education: String(payload.education || '').trim(),
             skills: Array.isArray(payload.skills) ? payload.skills : [],
-            description: String(payload.description || '').trim(),
+            description: stripMarkdownHashtags(String(payload.description || '')).trim(),
             postingType: payload.postingType === 'premium' ? 'premium' : 'standard',
             premiumCreditUsed: false,
             screeningQuestions: Array.isArray(payload.screeningQuestions)
@@ -1930,7 +1934,22 @@ export async function handleRpcAction(
           hideBudget: Boolean(payload.hideBudget),
           education: String(payload.education || '').trim(),
           skills: payload.skills.slice(0, 20),
-          description: String(payload.description).trim(),
+          description: normalizeExistingJobDescription({
+            title: String(payload.title).trim(),
+            designation: String(payload.designation).trim(),
+            companyName: String(payload.companyName).trim(),
+            hideCompany: Boolean(payload.hideCompany),
+            hideDesignation: Boolean(payload.hideDesignation),
+            hideBudget: Boolean(payload.hideBudget),
+            industry: String(payload.industry || 'Technology').trim(),
+            workMode: String(payload.workMode || 'Hybrid'),
+            locations: Array.isArray(payload.locations) ? payload.locations.map(String) : [],
+            minExp: Math.max(0, Number(payload.minExp ?? 0)),
+            maxExp: Math.max(0, Number(payload.maxExp ?? 5)),
+            education: String(payload.education || '').trim(),
+            skills: Array.isArray(payload.skills) ? payload.skills.slice(0, 20).map(String) : [],
+            description: String(payload.description).trim(),
+          }),
           postingType: isPremium ? 'premium' : 'standard',
           premiumCreditUsed: alreadyPaid || isPremium,
           screeningQuestions: Array.isArray(payload.screeningQuestions)

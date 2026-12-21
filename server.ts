@@ -100,7 +100,7 @@ async function buildScopedContextSummary(user: User): Promise<string> {
         .where(eq(candidateProfiles.userId, user.id))
         .limit(1),
       db.select().from(applications).where(eq(applications.candidateId, user.id)),
-      db.select().from(jobs).where(eq(jobs.status, 'live')).limit(8),
+      db.select().from(jobs).where(eq(jobs.status, 'live')).limit(30),
     ]);
     const prof = profRows[0];
     const jobTitleMap = new Map(liveJobs.map((j) => [j.id, j.title]));
@@ -110,14 +110,20 @@ async function buildScopedContextSummary(user: User): Promise<string> {
       city: prof?.city ?? '',
       noticePeriodDays: prof?.noticePeriodDays ?? 30,
       applications: myApps.map((a) => ({
+        jobId: a.jobId,
         jobTitle: jobTitleMap.get(a.jobId) || a.jobId,
         stage: a.stage,
+        applyLink: `/?job=${a.jobId}`,
       })),
-      sampleLiveJobs: liveJobs.map((j) => ({
+      liveJobs: liveJobs.map((j) => ({
+        id: j.id,
         title: j.title,
         company: j.hideCompany ? 'Confidential Company' : j.companyName,
+        locations: j.locations,
         workMode: j.workMode,
+        experience: `${j.minExp} - ${j.maxExp} years`,
         skills: j.skills,
+        applyLink: `/?job=${j.id}`,
       })),
     });
   }
@@ -138,9 +144,12 @@ async function buildScopedContextSummary(user: User): Promise<string> {
     return JSON.stringify({
       premiumCredits: creditRows[0]?.balance ?? 0,
       jobs: myJobs.map((j) => ({
+        id: j.id,
         title: j.title,
+        locations: j.locations,
         status: j.status,
         openings: j.openings,
+        applyLink: `/?job=${j.id}`,
       })),
       applicantCount: myApps.length,
       shortlistedCount: myApps.filter((a) => a.stage === 'shortlisted').length,
@@ -149,12 +158,19 @@ async function buildScopedContextSummary(user: User): Promise<string> {
 
   const [allUsers, liveJobs, allQueries] = await Promise.all([
     db.select().from(users),
-    db.select().from(jobs).where(eq(jobs.status, 'live')),
+    db.select().from(jobs).where(eq(jobs.status, 'live')).limit(30),
     db.select().from(supportQueries),
   ]);
   return JSON.stringify({
     totalUsers: allUsers.length,
-    liveJobs: liveJobs.length,
+    liveJobsCount: liveJobs.length,
+    liveJobs: liveJobs.map((j) => ({
+      id: j.id,
+      title: j.title,
+      locations: j.locations,
+      workMode: j.workMode,
+      applyLink: `/?job=${j.id}`,
+    })),
     openSupportQueries: allQueries.filter((q) => q.status !== 'resolved').length,
   });
 }

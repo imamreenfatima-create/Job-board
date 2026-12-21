@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   AudioLines,
+  ArrowUpRight,
   MessageSquareText,
   Mic,
   PhoneOff,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { callAiEndpoint, getAuthToken } from '../lib/api';
+import { stripMarkdownHashtags } from '../lib/jdFormat';
 import { MicTranscribeButton } from './MicTranscribeButton';
 
 interface ChatTurn {
@@ -80,7 +82,72 @@ function describeMicError(err: any): string {
   return err?.message || 'Could not access microphone.';
 }
 
-export function AiAssistantWidget() {
+interface AiAssistantWidgetProps {
+  onOpenJobById?: (jobId: string) => void;
+}
+
+const JOB_LINK_TOKEN_RE =
+  /\[([^\]]+)\]\((?:https?:\/\/[^\s)]+)?\/\?job=([A-Za-z0-9_-]+)\)|(?:https?:\/\/[^\s)]+)?\/\?job=([A-Za-z0-9_-]+)|\/jobs?\/([A-Za-z0-9_-]+)/g;
+
+function renderAssistantMessage(
+  rawText: string,
+  onOpenJobById?: (jobId: string) => void
+) {
+  const clean = stripMarkdownHashtags(rawText);
+  const nodes: Array<string | { label: string; jobId: string }> = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  JOB_LINK_TOKEN_RE.lastIndex = 0;
+
+  while ((match = JOB_LINK_TOKEN_RE.exec(clean)) !== null) {
+    if (match.index > lastIndex) {
+      nodes.push(clean.slice(lastIndex, match.index));
+    }
+    const jobId = match[2] || match[3] || match[4] || '';
+    const customLabel = match[1]?.trim();
+    nodes.push({
+      label: customLabel || 'Open Job & Apply',
+      jobId,
+    });
+    lastIndex = match.index + match[0].length;
+  }
+
+  if (lastIndex < clean.length) {
+    nodes.push(clean.slice(lastIndex));
+  }
+
+  return nodes.map((part, idx) => {
+    if (typeof part === 'string') {
+      return <span key={idx}>{part}</span>;
+    }
+    const href = `/?job=${encodeURIComponent(part.jobId)}`;
+    if (onOpenJobById) {
+      return (
+        <button
+          key={idx}
+          type="button"
+          onClick={() => onOpenJobById(part.jobId)}
+          className="inline-flex items-center gap-1 mx-0.5 px-2 py-0.5 rounded-[5px] bg-[var(--hg-primary)]/10 text-[var(--hg-primary)] hover:bg-[var(--hg-primary)]/20 font-semibold underline underline-offset-2 cursor-pointer transition-colors"
+        >
+          <span>{part.label}</span>
+          <ArrowUpRight className="w-3 h-3 shrink-0" />
+        </button>
+      );
+    }
+    return (
+      <a
+        key={idx}
+        href={href}
+        className="inline-flex items-center gap-1 mx-0.5 px-2 py-0.5 rounded-[5px] bg-[var(--hg-primary)]/10 text-[var(--hg-primary)] hover:bg-[var(--hg-primary)]/20 font-semibold underline underline-offset-2"
+      >
+        <span>{part.label}</span>
+        <ArrowUpRight className="w-3 h-3 shrink-0" />
+      </a>
+    );
+  });
+}
+
+export function AiAssistantWidget({ onOpenJobById }: AiAssistantWidgetProps) {
   const { user, assistantEnabled } = useAuth();
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<'chat' | 'voice'>('chat');
@@ -706,7 +773,9 @@ export function AiAssistantWidget() {
                             : 'bg-[var(--hg-surface)] border border-[var(--hg-border)] text-[var(--hg-fg)]'
                         }`}
                       >
-                        {t.text}
+                        {t.role === 'assistant'
+                          ? renderAssistantMessage(t.text, onOpenJobById)
+                          : t.text}
                       </div>
                     </div>
                   ))}
@@ -803,7 +872,11 @@ export function AiAssistantWidget() {
                         >
                           {item.speaker === 'you' ? 'You:' : 'AI:'}
                         </span>
-                        <span className="text-[var(--hg-fg)]">{item.text}</span>
+                        <span className="text-[var(--hg-fg)]">
+                          {item.speaker === 'coach'
+                            ? renderAssistantMessage(item.text, onOpenJobById)
+                            : item.text}
+                        </span>
                       </div>
                     ))
                   )}

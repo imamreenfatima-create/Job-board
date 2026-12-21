@@ -22,6 +22,7 @@ import {
   TrainFront,
 } from 'lucide-react';
 import { callAiEndpoint, callRpc, fetchMapsConfig } from '../lib/api';
+import { stripMarkdownHashtags } from '../lib/jdFormat';
 import { useToast } from '../context/ToastContext';
 import { RollingNumber, SectionHeader } from '../components/ui/EditorialPrimitives';
 import { LeafletFallbackMap } from '../components/LeafletFallbackMap';
@@ -901,7 +902,7 @@ export function NearbyExplorerPage({
           <div className="pt-4 border-t border-[var(--hg-border)] grid grid-cols-1 lg:grid-cols-12 gap-5">
             {groundingMarkdown && (
               <div className="lg:col-span-7 text-sm leading-relaxed text-[var(--hg-fg)] whitespace-pre-wrap bg-[var(--hg-bg)] p-4 rounded-[8px] border border-[var(--hg-border)]">
-                {groundingMarkdown}
+                {stripMarkdownHashtags(groundingMarkdown)}
               </div>
             )}
             {groundingPlaces.length > 0 && (

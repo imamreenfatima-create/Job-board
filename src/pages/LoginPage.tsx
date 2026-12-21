@@ -17,8 +17,10 @@ import {
 } from 'lucide-react';
 import { ForTeamsShowcase } from '../components/ForTeamsShowcase';
 import { HowItWorksShowcase } from '../components/HowItWorksShowcase';
+import { JobDescriptionView } from '../components/JobDescriptionView';
 import { Logo } from '../components/Logo';
 import { SiteFooter } from '../components/SiteFooter';
+import { getJobSummarySnippet } from '../lib/jdFormat';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
@@ -163,6 +165,15 @@ export function LoginPage({
         setLandingData(data);
         if (data.hubs.length > 0) {
           setActiveHubName(data.hubs[0].name);
+        }
+        try {
+          const linkedJobId = new URLSearchParams(window.location.search).get('job');
+          if (linkedJobId) {
+            const match = data.jobs.find((j) => j.id === linkedJobId);
+            if (match) setSelectedJob(match);
+          }
+        } catch {
+          // Ignore invalid URL query params
         }
       })
       .catch(() => {
@@ -827,7 +838,7 @@ export function LoginPage({
                       </div>
 
                       <p className="text-xs text-[var(--hg-muted-fg)] line-clamp-2 leading-relaxed">
-                        {job.description}
+                        {getJobSummarySnippet(job.description)}
                       </p>
 
                       {job.skills.length > 0 && (
@@ -1197,10 +1208,11 @@ export function LoginPage({
             </div>
 
             <div className="space-y-1.5">
-              <p className="text-xs font-semibold text-[var(--hg-fg)]">Role Overview</p>
-              <p className="text-xs sm:text-sm text-[var(--hg-muted-fg)] leading-relaxed whitespace-pre-line">
-                {selectedJob.description}
-              </p>
+              <JobDescriptionView
+                description={selectedJob.description}
+                jobTitle={selectedJob.title}
+                showLetterhead
+              />
             </div>
 
             {selectedJob.skills.length > 0 && (

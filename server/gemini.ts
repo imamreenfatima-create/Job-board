@@ -1,6 +1,12 @@
 import { inflateRawSync } from 'node:zlib';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import type { CompleteJdlResult, ParsedResumeResult, ScreeningQuestion, UserRole } from '../src/types.ts';
+import {
+  ABOUT_HIREGINIE_TEXT,
+  formatHireginieJobDescription,
+  normalizeExistingJobDescription,
+  stripMarkdownHashtags,
+} from '../src/lib/jdFormat.ts';
 
 export function getGeminiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -553,33 +559,53 @@ export async function generateJobDescriptionWithGemini(input: {
   const ai = getGeminiClient();
   const orgLabel = input.hideCompany ? 'a Confidential Organisation' : input.companyName || 'our team';
 
-  const prompt = `Draft a crisp, editorial, authentic job description in Markdown for:
-- Role Title: ${input.title}
-- Designation: ${input.designation}
-- Organisation: ${orgLabel} (${input.industry || 'Technology'})
-- Function: ${input.functionName}
-- Employment & Mode: ${input.employmentType}, ${input.workMode}
-- Locations: ${input.locations.join(', ') || 'India'}
-- Experience Range: ${input.minExp}–${input.maxExp} years
-- Core Skills: ${input.skills.join(', ') || 'Not specified'}
+  const prompt = `Draft a crisp, professional job description in plain text (NO Markdown, NO hashtags like #, ##, or ###, and NO asterisks like **).
+Use this exact Hireginie Talent Cloud format:
 
-Structure using exactly these four Markdown headings:
-### Role Summary
-### Key Responsibilities
-### Requirements
-### Benefits
+${input.title}
 
-Keep tone crisp, specific, and free of buzzword fluff (no "rockstar", "ninja", or generic hype).`;
+About Our Client: 2-3 clear sentences describing ${orgLabel} (${input.industry || 'Technology'}) and its mission.
+
+Job Title: ${input.title}
+Location: ${input.locations.join(', ') || 'India'}
+Experience: ${input.minExp} - ${input.maxExp} years
+Educational Qualification: Relevant degree or equivalent practical experience
+
+About the role:
+2-3 clear sentences describing the role, scope, and impact for a ${input.designation} (${input.employmentType}, ${input.workMode}, ${input.functionName}).
+
+Responsibilities:
+• 5-7 concise, specific bullet points starting with •
+
+Requirement:
+• 4-6 concise, specific bullet points starting with • (incorporating skills: ${input.skills.join(', ') || 'relevant core skills'})
+
+About Hireginie: ${ABOUT_HIREGINIE_TEXT}
+
+Keep tone crisp, specific, and free of buzzword fluff (no "rockstar", "ninja", or generic hype). Never use # or ** anywhere.`;
 
   const response = await generateWithFallback(ai, {
     contents: prompt,
     config: {
       systemInstruction:
-        'You are an editorial recruiting copywriter for Hireginie AI, a neighborhood job platform. Write concise, accurate, structured job descriptions.',
+        'You are an editorial recruiting copywriter for Hireginie Talent Cloud. Write concise, accurate, plain-text job descriptions in the exact Hireginie format with zero hashtags (#) and zero markdown asterisks (**).',
     },
   });
 
-  return (response.text ?? '').trim();
+  const rawText = (response.text ?? '').trim();
+  return normalizeExistingJobDescription({
+    title: input.title,
+    designation: input.designation,
+    companyName: input.companyName,
+    hideCompany: input.hideCompany,
+    industry: input.industry,
+    workMode: input.workMode,
+    locations: input.locations,
+    minExp: input.minExp,
+    maxExp: input.maxExp,
+    skills: input.skills,
+    description: rawText,
+  });
 }
 
 export async function suggestScreeningQuestionsWithGemini(input: {
@@ -655,7 +681,18 @@ export async function runScopedAssistantWithGemini(input: {
     }));
 
   const systemInstruction = `You are Hireginie AI's neighborhood job workflow assistant helping ${input.userName} (${input.role}).
-Strictly answer ONLY using the authorized workspace context provided below and general hiring/career guidance. Never reveal or speculate on other users' private data. Keep answers crisp, structured, and practical.
+Strictly answer ONLY using the authorized workspace context provided below and general hiring/career guidance. Never reveal or speculate on other users' private data.
+
+Formatting rules (VERY IMPORTANT):
+- NEVER use Markdown hashtags (#, ##, ###) anywhere in your answer.
+- NEVER use bold/italic asterisks (** or *) anywhere in your answer.
+- Write clean plain text using short section labels followed by a colon (for example "Matching Jobs:") and dot bullets (• ).
+
+Direct job links rule (VERY IMPORTANT):
+- Whenever a user asks for jobs by city/location (remember "Bangalore" and "Bengaluru" are the same city), skill, role, or asks where to apply / for a link, list every matching job from the Authorized Context Snapshot.
+- For each matching job, include its exact applyLink (for example /?job=job_1) on its own clear line like:
+  Apply link: /?job=job_1
+- Tell the user clearly that they can click that link to open that exact job page and apply directly.
 
 Authorized Context Snapshot:
 ${input.contextSummary}`;
@@ -686,7 +723,7 @@ ${input.contextSummary}`;
   }
 
   return {
-    reply: (response.text ?? '').trim(),
+    reply: stripMarkdownHashtags((response.text ?? '').trim()),
     modelUsed: usedModel,
   };
 }
@@ -719,7 +756,7 @@ export async function exploreLocationWithMapsGrounding(input: {
     withTimeout(
       ai.models.generateContent({
         model: modelName,
-        contents: `${promptContext}\n\nProvide a concise, helpful Markdown overview grounded in Google Maps places near these coordinates.`,
+        contents: `${promptContext}\n\nProvide a concise, helpful plain-text overview grounded in Google Maps places near these coordinates. Do NOT use Markdown hashtags (#, ##, ###) or asterisks (**); use clean labels and • bullets.`,
         config: {
           tools: [{ googleMaps: {} }],
           toolConfig: {
@@ -749,10 +786,12 @@ export async function exploreLocationWithMapsGrounding(input: {
         // provide helpful commute guidance without fabricating external Maps URLs.
         const fallbackResp = await ai.models.generateContent({
           model: FAST_MODEL,
-          contents: `${promptContext}\n\nLive Google Maps Grounding quota is temporarily busy. Provide a concise, practical commute & neighborhood guide for this area in Markdown, without inventing any URLs or unverified business ratings.`,
+          contents: `${promptContext}\n\nLive Google Maps Grounding quota is temporarily busy. Provide a concise, practical commute & neighborhood guide for this area in plain text using • bullets (NO hashtags # and NO asterisks **), without inventing any URLs or unverified business ratings.`,
         });
         return {
-          markdown: `${(fallbackResp.text ?? '').trim()}\n\n_Note: Live Google Maps place links were skipped due to temporary API quota limits; route lines and pins on the map remain live._`,
+          markdown: stripMarkdownHashtags(
+            `${(fallbackResp.text ?? '').trim()}\n\nNote: Live Google Maps place links were skipped due to temporary API quota limits; route lines and pins on the map remain live.`
+          ),
           groundingPlaces: [],
         };
       }
@@ -785,7 +824,7 @@ export async function exploreLocationWithMapsGrounding(input: {
   }
 
   return {
-    markdown: (response.text ?? '').trim(),
+    markdown: stripMarkdownHashtags((response.text ?? '').trim()),
     groundingPlaces,
   };
 }
@@ -922,7 +961,7 @@ Rules:
 - employmentType must be one of "Full-time", "Contract", "Part-time", "Internship", or "" if omitted.
 - workMode must be one of "On-site", "Hybrid", "Remote", or "" if omitted.
 - Salary values (minSalary, maxSalary) should be converted to numeric LPA (Lakhs Per Annum, e.g. 25 for 25 LPA) if mentioned in INR/LPA, or 0 if not mentioned.
-- Format description cleanly in Markdown using ### Role Summary, ### Key Responsibilities, ### Requirements if enough detail exists, or "" if no description details were given.`,
+- Format description in plain text using the exact Hireginie Talent Cloud format (NO hashtags #, NO asterisks **): Title, About Our Client:, Job Title:, Location:, Experience:, Educational Qualification:, About the role:, Responsibilities: (with • bullets), Requirement: (with • bullets), and About Hireginie: — or "" if no description details were given.`,
   });
 
   const response = await generateWithFallback(ai, {
@@ -969,7 +1008,24 @@ Rules:
           .map((x: string) => x.trim())
           .slice(0, 20)
       : [],
-    description: str('description'),
+    description: str('description')
+      ? normalizeExistingJobDescription({
+          title: str('title') || 'Open Position',
+          companyName: str('companyName'),
+          industry: str('industry'),
+          workMode: allowedMode.has(str('workMode')) ? str('workMode') : undefined,
+          locations: Array.isArray(raw.locations)
+            ? raw.locations.filter((x: unknown): x is string => typeof x === 'string' && x.trim().length > 0).map((x: string) => x.trim())
+            : [],
+          minExp: num('minExp'),
+          maxExp: num('maxExp'),
+          education: str('education'),
+          skills: Array.isArray(raw.skills)
+            ? raw.skills.filter((x: unknown): x is string => typeof x === 'string' && x.trim().length > 0).map((x: string) => x.trim())
+            : [],
+          description: str('description'),
+        })
+      : '',
   };
 
   const missingFields: string[] = [];
@@ -1063,14 +1119,30 @@ Carefully follow EVERY rule below:
    - ALWAYS include every specific screening question the recruiter explicitly asked to ask candidates (preserve exact intent, choose best type from "yes_no", "single_choice", "multiple_choice", "number", "short_text", and set mustHave appropriately).
    - If core role details exist, also add practical role-specific screening questions (up to 4-6 total).
 4. Very Professional JD ("description"):
-   - Write a thorough, polished, executive-grade Job Description in Markdown with these 5 sections:
-     ### Role Overview
-     ### Key Responsibilities
-     ### Required Qualifications
-     ### Preferred Skills & Mindset
-     ### Work Arrangement & Benefits
+   - Write a thorough, polished, executive-grade Job Description in PLAIN TEXT using this EXACT Hireginie Talent Cloud format (ZERO hashtags like #, ##, ###, and ZERO markdown asterisks like **):
+     <Job Title>
+
+     About Our Client: <2-3 sentences describing the client organization and domain>
+
+     Job Title: <Job Title>
+     Location: <Locations>
+     Experience: <minExp> - <maxExp> years
+     Educational Qualification: <education>
+
+     About the role:
+     <2-3 crisp sentences about the role and business impact>
+
+     Responsibilities:
+     • <bullet 1>
+     • <bullet 2>
+
+     Requirement:
+     • <bullet 1>
+     • <bullet 2>
+
+     About Hireginie: ${ABOUT_HIREGINIE_TEXT}
    - Tailor bullets specifically to the title, designation, skills, seniority, and domain.
-   - CRITICAL: If hideCompany is true, NEVER mention the company name anywhere inside "description" (refer to "a confidential hiring organisation" or "our client"). If hideBudget is true, NEVER include numeric salary/LPA values inside "description". If hideDesignation is true, keep internal level generic inside "description".
+   - CRITICAL: If hideCompany is true, NEVER mention the company name anywhere inside "description" (refer to "our client"). If hideBudget is true, NEVER include numeric salary/LPA values inside "description". If hideDesignation is true, keep internal level generic inside "description".
 5. Strict Missing Information & Random Input Audit:
    - Check ONLY what the recruiter explicitly stated in JDL_INPUT (before inferring defaults!):
    - Core mandatory fields to audit: "title", "designation", "locations", "skills", "experience", "salary", "workMode".
@@ -1209,12 +1281,45 @@ Carefully follow EVERY rule below:
     maxSalary,
     education: str('education', 'B.Tech / B.E. or equivalent experience'),
     skills: skills.length > 0 ? skills : isUnclearOrRandom ? [] : ['Problem Solving', 'System Design'],
-    description: str(
-      'description',
-      isUnclearOrRandom
-        ? ''
-        : '### Role Overview\nOwn end-to-end delivery and collaborate across product and engineering teams.'
-    ),
+    description: isUnclearOrRandom
+      ? ''
+      : str('description')
+      ? normalizeExistingJobDescription({
+          title: str('title', 'Software Engineer'),
+          designation: str('designation', str('title', 'Software Engineer')),
+          companyName: str('companyName', params.defaultCompanyName || 'Kestrel Labs'),
+          hideCompany,
+          hideDesignation,
+          hideBudget,
+          industry: str('industry', params.defaultIndustry || 'Technology'),
+          workMode: allowedMode.has(modeRaw) ? modeRaw : 'Hybrid',
+          locations: locations.length > 0 ? locations : ['Bengaluru'],
+          minExp,
+          maxExp,
+          education: str('education', 'B.Tech / B.E. or equivalent experience'),
+          skills: skills.length > 0 ? skills : ['Problem Solving', 'System Design'],
+          description: str('description'),
+        })
+      : formatHireginieJobDescription({
+          title: str('title', 'Software Engineer'),
+          aboutClient: hideCompany
+            ? `Our client is a confidential organization operating in the ${str('industry', params.defaultIndustry || 'Technology')} space.`
+            : `${str('companyName', params.defaultCompanyName || 'Kestrel Labs')} is an organization operating in the ${str('industry', params.defaultIndustry || 'Technology')} space.`,
+          locations: locations.length > 0 ? locations : ['Bengaluru'],
+          minExp,
+          maxExp,
+          education: str('education', 'B.Tech / B.E. or equivalent experience'),
+          aboutRole:
+            'Own end-to-end delivery and collaborate across product and engineering teams to ship measurable outcomes.',
+          responsibilities: [
+            'Own key technical or functional deliverables from planning through release.',
+            'Collaborate closely with cross-functional stakeholders to maintain high quality.',
+          ],
+          requirements: [
+            `${minExp} - ${maxExp} years of relevant experience in the domain.`,
+            `Hands-on capability in ${(skills.length > 0 ? skills : ['Problem Solving', 'System Design']).slice(0, 6).join(', ')}.`,
+          ],
+        }),
     screeningQuestions,
     inferredFields: Array.isArray(raw.inferredFields)
       ? raw.inferredFields.filter((x: unknown): x is string => typeof x === 'string').slice(0, 15)
