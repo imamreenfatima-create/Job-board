@@ -5,7 +5,7 @@ services:
     plan: free
     region: singapore
     buildCommand: npm install --include=dev --legacy-peer-deps && npm run build
-    startCommand: NODE_ENV=production npm start
+    startCommand: NODE_ENV=production node --max-old-space-size=256 dist-server/server.mjs
     healthCheckPath: /api/health
     autoDeploy: true
     envVars:

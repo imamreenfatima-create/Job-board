@@ -16,7 +16,7 @@ Production build & run:
 
 ```bash
 npm run build
-NODE_ENV=production npm start
+NODE_ENV=production node --max-old-space-size=256 dist-server/server.mjs
 ```
 
 Health check endpoint: `GET /api/health` → `{ "ok": true, "data": { "service": "Hireginie Job Board", "version": "2.0.0" } }`
@@ -27,17 +27,17 @@ Health check endpoint: `GET /api/health` → `{ "ok": true, "data": { "service":
 
 A ready-to-use **`render.yaml`** blueprint is included in this repository.
 
-1. **Upload this project to GitHub** (skip `node_modules` and `.env`).
+1. **Upload this project to GitHub** (skip `node_modules`, `dist-server`, and `.env`).
 2. **Sign in to [render.com](https://render.com)** with GitHub (Free tier needs no credit card).
 3. Either click **New + → Blueprint** (reads `render.yaml` automatically) **or** click **New + → Web Service** with:
    - **Runtime:** `Node`
    - **Plan:** `Free`
    - **Build Command:** `npm install --include=dev --legacy-peer-deps && npm run build`
-   - **Start Command:** `NODE_ENV=production npm start`
+   - **Start Command:** `NODE_ENV=production node --max-old-space-size=256 dist-server/server.mjs`
    - **Health Check Path:** `/api/health`
 4. Open **Environment** in Render and fill in only the optional keys you want (table below).
 5. Click **Create Web Service** and share your public `https://<your-app>.onrender.com` URL.  
-   *(Free Render instances sleep after 15 minutes of inactivity and wake in ~30 seconds on the first visit.)*
+   *(Free Render instances sleep after 15 minutes of inactivity and wake in ~30 seconds on the first visit. `npm run build` pre-compiles `server.ts` into `dist-server/server.mjs` and pre-initializes the built-in database so runtime memory stays well under Render's 512 MB limit.)*
 
 ---
 

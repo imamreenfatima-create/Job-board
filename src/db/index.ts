@@ -11,16 +11,28 @@ declare global {
 
 const DATA_DIR = path.resolve(process.cwd(), '.hireginie-pgdata');
 
+const LEAN_START_PARAMS = [
+  ...PGlite.defaultStartParams,
+  '-c',
+  'shared_buffers=8MB',
+  '-c',
+  'work_mem=2MB',
+  '-c',
+  'maintenance_work_mem=8MB',
+  '-c',
+  'temp_buffers=1MB',
+];
+
 function createPgliteInstance(memoryOnly = false): PGlite {
   if (memoryOnly) {
-    return new PGlite();
+    return new PGlite({ startParams: LEAN_START_PARAMS });
   }
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
-    return new PGlite(DATA_DIR);
+    return new PGlite(DATA_DIR, { startParams: LEAN_START_PARAMS });
   } catch (err) {
     console.warn('[Hireginie DB] Disk pgdata unavailable, falling back to in-memory PGlite:', err);
-    return new PGlite();
+    return new PGlite({ startParams: LEAN_START_PARAMS });
   }
 }
 
