@@ -16,25 +16,27 @@ import {
   Compass,
   ExternalLink,
   Footprints,
+  Loader2,
   LocateFixed,
   MapPin,
+  Search,
   Sparkles,
   TrainFront,
+  X,
 } from 'lucide-react';
-import { callAiEndpoint, callRpc, fetchMapsConfig } from '../lib/api';
+import {
+  callAiEndpoint,
+  callRpc,
+  fetchLocationSuggestions,
+  fetchMapsConfig,
+  reverseGeocodeCoords,
+  type GeoSuggestion,
+} from '../lib/api';
 import { stripMarkdownHashtags } from '../lib/jdFormat';
 import { useToast } from '../context/ToastContext';
 import { RollingNumber, SectionHeader } from '../components/ui/EditorialPrimitives';
 import { LeafletFallbackMap } from '../components/LeafletFallbackMap';
 import type { Job } from '../types';
-
-const CITY_CENTERS = [
-  { label: 'Indiranagar, Bengaluru', lat: 12.9784, lng: 77.6408 },
-  { label: 'Koramangala, Bengaluru', lat: 12.9352, lng: 77.6245 },
-  { label: 'Whitefield, Bengaluru', lat: 12.9698, lng: 77.75 },
-  { label: 'BKC, Mumbai', lat: 19.0653, lng: 72.8674 },
-  { label: 'HITEC City, Hyderabad', lat: 17.4435, lng: 78.3772 },
-];
 
 interface GroundingPlace {
   title: string;
@@ -350,11 +352,12 @@ export function NearbyExplorerPage({
     lng: 77.5946,
     label: 'Bengaluru Center',
   });
-  const [gpsOrigin, setGpsOrigin] = useState<{
-    lat: number;
-    lng: number;
-    label: string;
-  } | null>(null);
+  const [locationQuery, setLocationQuery] = useState('Bengaluru Center');
+  const [suggestions, setSuggestions] = useState<GeoSuggestion[]>([]);
+  const [suggestLoading, setSuggestLoading] = useState(false);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [hasTypedSearch, setHasTypedSearch] = useState(false);
+  const searchWrapRef = useRef<HTMLDivElement | null>(null);
   const [pendingGeocodeCoords, setPendingGeocodeCoords] = useState<{
     lat: number;
     lng: number;
@@ -428,19 +431,80 @@ export function NearbyExplorerPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [origin.lat, origin.lng, radiusKm, mode]);
 
+  useEffect(() => {
+    const onOutside = (e: MouseEvent) => {
+      if (searchWrapRef.current && !searchWrapRef.current.contains(e.target as Node)) {
+        setDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, []);
+
+  useEffect(() => {
+    if (!hasTypedSearch) return;
+    const trimmed = locationQuery.trim();
+    if (!trimmed) {
+      setSuggestions([]);
+      setSuggestLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setSuggestLoading(true);
+    const timer = window.setTimeout(async () => {
+      try {
+        const items = await fetchLocationSuggestions(trimmed);
+        if (!cancelled) setSuggestions(items);
+      } finally {
+        if (!cancelled) setSuggestLoading(false);
+      }
+    }, 240);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [locationQuery, hasTypedSearch]);
+
+  const applySuggestion = async (item: GeoSuggestion, keepDropdownClosed = true) => {
+    const label =
+      item.city && item.city.toLowerCase() !== item.name.toLowerCase()
+        ? `${item.name}, ${item.city}`
+        : `${item.name}, ${item.country}`;
+
+    setLocationQuery(label);
+    setHasTypedSearch(false);
+    if (keepDropdownClosed) setDropdownOpen(false);
+
+    if (typeof item.lat === 'number' && typeof item.lng === 'number') {
+      setOrigin({ lat: item.lat, lng: item.lng, label });
+      setRouteMeta(null);
+      return;
+    }
+
+    try {
+      const resolved = await fetchLocationSuggestions(item.displayName || label);
+      const withCoords = resolved.find(
+        (r) => typeof r.lat === 'number' && typeof r.lng === 'number'
+      );
+      if (withCoords && typeof withCoords.lat === 'number' && typeof withCoords.lng === 'number') {
+        setOrigin({ lat: withCoords.lat, lng: withCoords.lng, label });
+        setRouteMeta(null);
+      }
+    } catch {
+      // Keep current map view if coordinates unavailable
+    }
+  };
+
   const handleCityResolved = React.useCallback((lat: number, lng: number, city: string) => {
     const cleanCity = city.trim();
     if (!cleanCity) return;
-    setGpsOrigin((prev) =>
-      prev && Math.abs(prev.lat - lat) < 0.0001 && Math.abs(prev.lng - lng) < 0.0001
-        ? { lat, lng, label: cleanCity }
-        : prev
-    );
     setOrigin((prev) =>
       Math.abs(prev.lat - lat) < 0.0001 && Math.abs(prev.lng - lng) < 0.0001
         ? { lat, lng, label: cleanCity }
         : prev
     );
+    setLocationQuery(cleanCity);
+    setHasTypedSearch(false);
     setPendingGeocodeCoords(null);
   }, []);
 
@@ -450,14 +514,21 @@ export function NearbyExplorerPage({
     if (!mapsKeyChecked) return;
     let active = true;
     const { lat, lng } = pendingGeocodeCoords;
-    callAiEndpoint<{ city: string }>('/api/ai/reverse-geocode', { lat, lng })
+    reverseGeocodeCoords(lat, lng)
       .then((res) => {
-        if (active && res?.city) {
-          handleCityResolved(lat, lng, res.city);
+        if (!active) return;
+        if (res.location) {
+          const label =
+            res.location.city &&
+            res.location.city.toLowerCase() !== res.location.name.toLowerCase()
+              ? `${res.location.name}, ${res.location.city}`
+              : res.location.name;
+          handleCityResolved(lat, lng, label);
+          if (res.nearby.length > 0) setSuggestions(res.nearby);
         }
       })
       .catch(() => {
-        // Keep coordinate fallback label
+        // Ignore reverse geocode failure silently; coordinates stay active
       });
     return () => {
       active = false;
@@ -468,7 +539,7 @@ export function NearbyExplorerPage({
     if (!navigator.geolocation) {
       pushToast({
         title: 'Geolocation unavailable',
-        description: 'Select a city center fallback below.',
+        description: 'Type your city, area, or address above.',
         variant: 'warning',
       });
       return;
@@ -480,9 +551,10 @@ export function NearbyExplorerPage({
         const lat = pos.coords.latitude;
         const lng = pos.coords.longitude;
         const tempLabel = `Current Location (${lat.toFixed(2)}, ${lng.toFixed(2)})`;
-        const nextOrigin = { lat, lng, label: tempLabel };
-        setGpsOrigin(nextOrigin);
-        setOrigin(nextOrigin);
+        setOrigin({ lat, lng, label: tempLabel });
+        setLocationQuery(tempLabel);
+        setHasTypedSearch(false);
+        setDropdownOpen(false);
         setPendingGeocodeCoords({ lat, lng });
         pushToast({ title: 'Centered on your current location', variant: 'success' });
       },
@@ -496,7 +568,7 @@ export function NearbyExplorerPage({
             : 'Location temporarily unavailable';
         pushToast({
           title: msg,
-          description: 'Allow location access or select a city center hub.',
+          description: 'Allow location access or type your city, area, or address above.',
           variant: 'warning',
         });
       },
@@ -537,9 +609,15 @@ export function NearbyExplorerPage({
     }
   };
 
+  const localCommuteJobs = jobs.filter(
+    (j) => j.workMode !== 'Remote' && (j.distanceKm ?? 999) <= radiusKm
+  );
   const avgCommute =
-    jobs.length > 0
-      ? Math.round(jobs.reduce((acc, j) => acc + (j.commuteMinutes ?? 0), 0) / jobs.length)
+    localCommuteJobs.length > 0
+      ? Math.round(
+          localCommuteJobs.reduce((acc, j) => acc + (j.commuteMinutes ?? 0), 0) /
+            localCommuteJobs.length
+        )
       : 0;
 
   const targetArea = selectedJob?.locations?.[0] || origin.label;
@@ -553,91 +631,180 @@ export function NearbyExplorerPage({
       />
 
       {/* Controls Bar */}
-      <div className="rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-4 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3">
-          <select
-            aria-label="Origin city center"
-            value={origin.label}
-            onChange={(e) => {
-              if (e.target.value === 'Bengaluru Center') {
-                setOrigin({ lat: 12.9716, lng: 77.5946, label: 'Bengaluru Center' });
-                return;
-              }
-              if (gpsOrigin && e.target.value === gpsOrigin.label) {
-                setOrigin(gpsOrigin);
-                return;
-              }
-              const found = CITY_CENTERS.find((c) => c.label === e.target.value);
-              if (found) setOrigin(found);
-            }}
-            className="px-3 py-2 text-xs font-medium rounded-[3px] border border-[var(--hg-border)] bg-[var(--hg-bg)]"
-          >
-            {gpsOrigin && (
-              <option value={gpsOrigin.label}>{gpsOrigin.label}</option>
+      <div className="rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Free-text Global Location Search + Use My Location */}
+          <div ref={searchWrapRef} className="relative flex flex-wrap sm:flex-nowrap items-center gap-2 flex-1 min-w-[260px] max-w-xl">
+            <div className="relative flex-1 min-w-[200px]">
+              <Search className="w-3.5 h-3.5 text-[var(--hg-muted-fg)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                aria-label="Type your city, area, address, or country"
+                value={locationQuery}
+                onFocus={() => {
+                  if (suggestions.length > 0) setDropdownOpen(true);
+                }}
+                onChange={(e) => {
+                  setLocationQuery(e.target.value);
+                  setHasTypedSearch(true);
+                  setDropdownOpen(true);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && suggestions.length > 0) {
+                    e.preventDefault();
+                    void applySuggestion(suggestions[0]);
+                  }
+                }}
+                placeholder="Type city, area, address, or country (e.g. Lucknow, Switzerland)..."
+                className="w-full pl-9 pr-8 py-2 text-xs font-medium rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-bg)] text-[var(--hg-fg)] placeholder:text-[var(--hg-muted-fg)] focus:outline-none focus:border-[var(--hg-accent)]"
+              />
+              {locationQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear location search"
+                  onClick={() => {
+                    setLocationQuery('');
+                    setSuggestions([]);
+                    setHasTypedSearch(true);
+                    setDropdownOpen(false);
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--hg-muted-fg)] hover:text-[var(--hg-fg)] cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              disabled={locating}
+              onClick={handleUseGeolocation}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[6px] soft-slate-btn text-xs font-semibold cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
+            >
+              {locating ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <LocateFixed className="w-3.5 h-3.5" />
+              )}
+              {locating ? 'Locating...' : 'Use My Location'}
+            </button>
+
+            {/* Live Neighborhood / City Dropdown */}
+            {dropdownOpen && locationQuery.trim().length > 0 && hasTypedSearch && (
+              <div className="absolute left-0 right-0 top-[42px] z-40 rounded-[8px] border border-[var(--hg-border)] bg-[var(--hg-surface)] shadow-float max-h-64 overflow-y-auto divide-y divide-[var(--hg-border)]/60">
+                {suggestLoading ? (
+                  <div className="px-3.5 py-3 text-xs text-[var(--hg-muted-fg)] flex items-center gap-2">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>Finding areas &amp; cities...</span>
+                  </div>
+                ) : suggestions.length === 0 ? (
+                  <div className="px-3.5 py-3 text-xs text-[var(--hg-muted-fg)]">
+                    No matching neighborhoods or cities found. Try a broader city or country name.
+                  </div>
+                ) : (
+                  suggestions.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => void applySuggestion(item)}
+                      className="w-full text-left px-3.5 py-2.5 hover:bg-[var(--hg-accent-soft)] transition-colors flex items-start justify-between gap-3 cursor-pointer"
+                    >
+                      <div className="flex items-start gap-2 min-w-0">
+                        <MapPin className="w-3.5 h-3.5 text-[var(--hg-accent)] shrink-0 mt-0.5" />
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[var(--hg-fg)] truncate">
+                            {item.name}
+                          </p>
+                          <p className="text-[11px] text-[var(--hg-muted-fg)] truncate">
+                            {item.displayName}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-[10px] font-mono-tabular uppercase text-[var(--hg-muted-fg)] shrink-0 mt-0.5">
+                        {item.kind}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
             )}
-            <option value="Bengaluru Center">Bengaluru Center</option>
-            {CITY_CENTERS.map((c) => (
-              <option key={c.label} value={c.label}>
-                {c.label}
-              </option>
-            ))}
-          </select>
+          </div>
 
-          <button
-            type="button"
-            disabled={locating}
-            onClick={handleUseGeolocation}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[8px] soft-slate-btn text-xs font-semibold cursor-pointer disabled:opacity-50"
-          >
-            <LocateFixed className={`w-3.5 h-3.5 ${locating ? 'animate-spin' : ''}`} />
-            {locating ? 'Locating...' : 'Use My Location'}
-          </button>
-        </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {/* Commute Radius Rings */}
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-[var(--hg-muted-fg)]">Radius:</span>
+              <div className="flex items-center gap-1 p-1 rounded-[4px] bg-[var(--hg-muted)]">
+                {[5, 10, 20, 40].map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setRadiusKm(r)}
+                    className={`px-2.5 py-1 text-xs font-mono-tabular font-semibold rounded-[3px] cursor-pointer whitespace-nowrap ${
+                      radiusKm === r
+                        ? 'bg-[var(--hg-surface)] text-[var(--hg-fg)] shadow-xs'
+                        : 'text-[var(--hg-muted-fg)]'
+                    }`}
+                  >
+                    {r} km
+                  </button>
+                ))}
+              </div>
+            </div>
 
-        {/* Commute Radius Rings */}
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-[var(--hg-muted-fg)]">Radius:</span>
-          <div className="flex items-center gap-1 p-1 rounded-[3px] bg-[var(--hg-muted)]">
-            {[5, 10, 20, 40].map((r) => (
-              <button
-                key={r}
-                type="button"
-                onClick={() => setRadiusKm(r)}
-                className={`px-2.5 py-1 text-xs font-mono-tabular font-semibold rounded-[2px] cursor-pointer ${
-                  radiusKm === r
-                    ? 'bg-[var(--hg-surface)] text-[var(--hg-fg)]'
-                    : 'text-[var(--hg-muted-fg)]'
-                }`}
-              >
-                {r} km
-              </button>
-            ))}
+            {/* Transport Mode */}
+            <div className="flex items-center gap-1 p-1 rounded-[4px] bg-[var(--hg-muted)]">
+              {[
+                { id: 'walk', label: 'Walk', Icon: Footprints },
+                { id: 'bike', label: 'Bike', Icon: Bike },
+                { id: 'car', label: 'Car', Icon: Car },
+                { id: 'transit', label: 'Transit', Icon: TrainFront },
+              ].map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setMode(id as 'walk' | 'bike' | 'car' | 'transit')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-[3px] cursor-pointer whitespace-nowrap ${
+                    mode === id
+                      ? 'bg-[var(--hg-surface)] text-[var(--hg-fg)] shadow-xs'
+                      : 'text-[var(--hg-muted-fg)]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
-        {/* Transport Mode */}
-        <div className="flex items-center gap-1 p-1 rounded-[3px] bg-[var(--hg-muted)]">
-          {[
-            { id: 'walk', label: 'Walk', Icon: Footprints },
-            { id: 'bike', label: 'Bike', Icon: Bike },
-            { id: 'car', label: 'Car', Icon: Car },
-            { id: 'transit', label: 'Transit', Icon: TrainFront },
-          ].map(({ id, label, Icon }) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setMode(id as 'walk' | 'bike' | 'car' | 'transit')}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-[2px] cursor-pointer ${
-                mode === id
-                  ? 'bg-[var(--hg-surface)] text-[var(--hg-fg)]'
-                  : 'text-[var(--hg-muted-fg)]'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              {label}
-            </button>
-          ))}
-        </div>
+        {/* Clickable sub-area suggestions (e.g. Hazratganj, Aminabad, Gomti Nagar or Zurich, Geneva, Basel) */}
+        {suggestions.length > 1 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-2.5 border-t border-[var(--hg-border)]/70">
+            <span className="text-[11px] text-[var(--hg-muted-fg)] mr-1">Suggested areas:</span>
+            {suggestions.slice(0, 8).map((item) => {
+              const label =
+                item.city && item.city.toLowerCase() !== item.name.toLowerCase()
+                  ? `${item.name}, ${item.city}`
+                  : `${item.name}, ${item.country}`;
+              const isActive = origin.label === label;
+              return (
+                <button
+                  key={`quick-${item.id}`}
+                  type="button"
+                  onClick={() => void applySuggestion(item)}
+                  className={`px-2.5 py-1 rounded-[4px] border text-[11px] font-medium transition-colors cursor-pointer ${
+                    isActive
+                      ? 'border-[var(--hg-accent)] bg-[var(--hg-accent-soft)] text-[var(--hg-accent)] font-semibold'
+                      : 'border-[var(--hg-border)] bg-[var(--hg-bg)] text-[var(--hg-muted-fg)] hover:text-[var(--hg-fg)] hover:border-[var(--hg-accent)]/50'
+                  }`}
+                >
+                  {item.name}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Aggregated Commute Stats */}
@@ -654,7 +821,9 @@ export function NearbyExplorerPage({
           <p className="text-xs text-[var(--hg-band-muted)]">Selected Route ({mode})</p>
           <p className="font-mono-tabular text-sm font-semibold truncate mt-1">
             {selectedJob
-              ? routeMeta
+              ? selectedJob.workMode === 'Remote'
+                ? 'Remote role'
+                : routeMeta
                 ? `${routeMeta.distanceKm} km · ~${routeMeta.durationMin} min`
                 : `${selectedJob.distanceKm ?? 0} km · ~${selectedJob.commuteMinutes ?? 0} min`
               : 'Select a pin'}
@@ -671,8 +840,7 @@ export function NearbyExplorerPage({
             </p>
           ) : jobs.length === 0 ? (
             <div className="rounded-[10px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-6 text-center text-xs text-[var(--hg-muted-fg)]">
-              No roles found within {radiusKm} km. Try expanding your radius to 40 km or switching
-              city centers.
+              No roles found within {radiusKm} km of {origin.label}. Try expanding your radius to 40 km or typing another city or neighborhood above.
             </div>
           ) : (
             jobs.map((j) => {
@@ -709,7 +877,7 @@ export function NearbyExplorerPage({
                       {j.locations[0]}
                     </span>
                     <span className="font-mono-tabular">
-                      ~{j.commuteMinutes} min ({mode})
+                      {j.workMode === 'Remote' ? 'Remote' : `~${j.commuteMinutes} min (${mode})`}
                     </span>
                   </div>
                   <div className="mt-3 flex justify-end">

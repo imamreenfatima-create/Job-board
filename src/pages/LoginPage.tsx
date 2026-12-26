@@ -3,7 +3,6 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
   Briefcase,
-  Compass,
   HelpCircle,
   KeyRound,
   MapPin,
@@ -15,9 +14,11 @@ import {
   TrainFront,
   X,
 } from 'lucide-react';
+import { EmailPasswordAuthForm } from '../components/EmailPasswordAuthForm';
 import { ForTeamsShowcase } from '../components/ForTeamsShowcase';
 import { HowItWorksShowcase } from '../components/HowItWorksShowcase';
 import { JobDescriptionView } from '../components/JobDescriptionView';
+import { LocationExplorer } from '../components/LocationExplorer';
 import { Logo } from '../components/Logo';
 import { SiteFooter } from '../components/SiteFooter';
 import { getJobSummarySnippet } from '../lib/jdFormat';
@@ -32,8 +33,6 @@ import {
 } from '../lib/api';
 import { pageVariants } from '../lib/motion';
 import type { UserRole } from '../types';
-
-const HERO_IMAGE = '/src/assets/images/website_hero_courtyard_1796971763716.jpg';
 
 const NAV_LINKS = [
   { id: 'jobs', label: 'Jobs' },
@@ -69,6 +68,10 @@ function formatSalaryLpa(minSalary: number, maxSalary: number, hideBudget: boole
   const toLpa = (val: number) =>
     val >= 100000 ? `${Math.round((val / 100000) * 10) / 10}` : `${val}`;
   return `₹${toLpa(minSalary)}–${toLpa(maxSalary)} LPA`;
+}
+
+function formatTwoDigit(value: number): string {
+  return String(Math.max(0, Math.floor(value))).padStart(2, '0');
 }
 
 export function LoginPage({
@@ -112,10 +115,8 @@ export function LoginPage({
   const [workModeFilter, setWorkModeFilter] = useState<'all' | 'Hybrid' | 'On-site' | 'Remote'>('all');
   const [showAllJobs, setShowAllJobs] = useState(false);
   const [selectedJob, setSelectedJob] = useState<PublicLandingJob | null>(null);
-  const [activeHubName, setActiveHubName] = useState<string>('Indiranagar');
   const [openFaqIdx, setOpenFaqIdx] = useState<number>(0);
 
-  const [heroImgError, setHeroImgError] = useState(false);
 
   useEffect(() => {
     const syncRoute = () => setIsAdminRoute(detectAdminRoute());
@@ -163,9 +164,6 @@ export function LoginPage({
       .then((data) => {
         if (!active) return;
         setLandingData(data);
-        if (data.hubs.length > 0) {
-          setActiveHubName(data.hubs[0].name);
-        }
         try {
           const linkedJobId = new URLSearchParams(window.location.search).get('job');
           if (linkedJobId) {
@@ -218,18 +216,10 @@ export function LoginPage({
     scrollToSection('jobs');
   };
 
-  const availableCities = useMemo(() => {
-    const cities = new Set<string>();
-    for (const h of landingData?.hubs || []) {
-      if (h.city) cities.add(h.city);
-    }
-    return Array.from(cities);
-  }, [landingData?.hubs]);
-
   const filteredJobs = useMemo(() => {
     const list = landingData?.jobs || [];
     const q = activeQuery.trim().toLowerCase();
-    const cityNeedle = cityFilter === 'all' ? '' : cityFilter.toLowerCase();
+    const cityNeedle = cityFilter === 'all' ? '' : cityFilter.trim().toLowerCase();
     return list.filter((job) => {
       if (workModeFilter !== 'all' && job.workMode.toLowerCase() !== workModeFilter.toLowerCase()) {
         return false;
@@ -255,8 +245,6 @@ export function LoginPage({
   }, [landingData?.jobs, activeQuery, cityFilter, workModeFilter]);
 
   const visibleJobs = showAllJobs ? filteredJobs : filteredJobs.slice(0, 6);
-  const activeHub =
-    landingData?.hubs.find((h) => h.name === activeHubName) || landingData?.hubs[0] || null;
 
   const handleGoogleSignIn = async () => {
     setBusy(true);
@@ -548,7 +536,7 @@ export function LoginPage({
                   onClick={() => openSignInModal('recruiter')}
                   className="flex-1 min-h-[44px] py-2.5 px-4 rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-bg)] text-xs sm:text-sm font-semibold text-[var(--hg-fg)] cursor-pointer"
                 >
-                  Post a Local Job
+                  Post a Job
                 </button>
               </div>
             </div>
@@ -597,7 +585,7 @@ export function LoginPage({
                   type="submit"
                   className="px-5 min-h-[44px] rounded-[6px] fancy-gradient-btn text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  Search Local Jobs
+                  Search Jobs
                 </button>
               </form>
 
@@ -608,7 +596,7 @@ export function LoginPage({
                   onClick={() => scrollToSection('jobs')}
                   className="inline-flex items-center justify-center gap-2 px-5 min-h-[44px] rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-surface)] hover:border-[var(--hg-accent)] hover:bg-[var(--hg-accent-soft)]/60 text-xs sm:text-sm font-semibold text-[var(--hg-fg)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <span>Browse Open Jobs</span>
+                  <span>Browse Neighborhood Jobs</span>
                   <ArrowRight className="w-4 h-4 text-[var(--hg-accent)]" />
                 </button>
                 <button
@@ -616,35 +604,21 @@ export function LoginPage({
                   onClick={() => openSignInModal('recruiter')}
                   className="inline-flex items-center gap-1.5 min-h-[44px] px-1 text-xs sm:text-sm font-semibold text-[var(--hg-accent)] hover:text-[var(--hg-primary)] hover:underline whitespace-nowrap shrink-0 cursor-pointer transition-colors"
                 >
-                  <span>Post a Local Job</span>
+                  <span>Post a Job</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
 
-            {/* Hero Editorial Photograph (Pure 16:9 Ratio, No Stretching) */}
+            {/* Hero Visual */}
             <div className="lg:col-span-6">
               <div className="rounded-[12px] overflow-hidden border border-[var(--hg-border)] bg-[var(--hg-surface)] shadow-float">
                 <div className="aspect-[16/9] w-full overflow-hidden bg-[var(--hg-muted)]">
-                  {!heroImgError ? (
-                    <img
-                      src={HERO_IMAGE}
-                      alt="Sunlit modern timber and glass neighborhood workplace courtyard surrounded by greenery"
-                      referrerPolicy="no-referrer"
-                      onError={() => setHeroImgError(true)}
-                      className="w-full h-full object-cover block"
-                    />
-                  ) : (
-                    <div className="w-full h-full bg-gradient-to-br from-zinc-200/70 via-zinc-100 to-zinc-200/50 dark:from-zinc-800/70 dark:via-zinc-900 dark:to-zinc-800/50 flex flex-col items-center justify-center p-8 text-center">
-                      <Compass className="w-10 h-10 text-[var(--hg-primary)] mb-3" />
-                      <p className="font-serif-display text-lg font-semibold text-[var(--hg-fg)]">
-                        Local Tech Corridors
-                      </p>
-                      <p className="text-xs text-[var(--hg-muted-fg)] mt-1">
-                        5–40 km commute rings across Walk, Bike, Car &amp; Metro
-                      </p>
-                    </div>
-                  )}
+                  <img
+                    src="/assets/aistudio/image_64217159.png"
+                    alt="Candidate discovering nearby job opportunities on her phone, connected to local talent profiles and walk, bike, and metro routes to modern offices"
+                    className="w-full h-full object-cover block"
+                  />
                 </div>
 
                 <div className="border-t border-[var(--hg-border)] bg-[var(--hg-surface)] px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2">
@@ -673,25 +647,25 @@ export function LoginPage({
           <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-7 sm:py-8 grid grid-cols-2 md:grid-cols-4 gap-6">
             <div>
               <p className="font-mono-tabular text-2xl sm:text-3xl font-semibold text-[var(--hg-band-fg)]">
-                {loadingLanding ? '—' : landingData?.stats.liveJobs ?? 0}
+                {loadingLanding ? '—' : formatTwoDigit(landingData?.stats.liveJobs ?? 0)}
               </p>
               <p className="text-xs text-[var(--hg-band-muted)] mt-1">Live neighborhood roles</p>
             </div>
             <div>
               <p className="font-mono-tabular text-2xl sm:text-3xl font-semibold text-[var(--hg-band-fg)]">
-                {loadingLanding ? '—' : landingData?.stats.companies ?? 0}
+                {loadingLanding ? '—' : formatTwoDigit(landingData?.stats.companies ?? 0)}
               </p>
               <p className="text-xs text-[var(--hg-band-muted)] mt-1">Local hiring teams</p>
             </div>
             <div>
               <p className="font-mono-tabular text-2xl sm:text-3xl font-semibold text-[var(--hg-band-fg)]">
-                {loadingLanding ? '—' : landingData?.stats.verifiedProfessionals ?? 0}
+                {loadingLanding ? '—' : formatTwoDigit(landingData?.stats.verifiedProfessionals ?? 0)}
               </p>
               <p className="text-xs text-[var(--hg-band-muted)] mt-1">Professionals on network</p>
             </div>
             <div>
               <p className="font-mono-tabular text-2xl sm:text-3xl font-semibold text-[var(--hg-band-fg)]">
-                {loadingLanding ? '—' : landingData?.stats.cities ?? 0}
+                {loadingLanding ? '—' : formatTwoDigit(landingData?.stats.cities ?? 0)}
               </p>
               <p className="text-xs text-[var(--hg-band-muted)] mt-1">Neighborhoods &amp; cities</p>
             </div>
@@ -717,22 +691,21 @@ export function LoginPage({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label="Filter jobs by city"
-                value={cityFilter}
-                onChange={(e) => {
-                  setCityFilter(e.target.value);
-                  setShowAllJobs(true);
-                }}
-                className="px-3 min-h-[40px] sm:min-h-[36px] rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-surface)] text-xs font-semibold text-[var(--hg-fg)] cursor-pointer"
-              >
-                <option value="all">All cities</option>
-                {availableCities.map((city) => (
-                  <option key={city} value={city}>
-                    {city}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <MapPin className="w-3.5 h-3.5 text-[var(--hg-accent)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  aria-label="Filter jobs by city or area"
+                  value={cityFilter === 'all' ? '' : cityFilter}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCityFilter(val.trim() ? val : 'all');
+                    setShowAllJobs(true);
+                  }}
+                  placeholder="Type city or area..."
+                  className="pl-8 pr-3 min-h-[40px] sm:min-h-[36px] w-[190px] rounded-[6px] border border-[var(--hg-border)] bg-[var(--hg-surface)] text-xs font-medium text-[var(--hg-fg)] placeholder:text-[var(--hg-muted-fg)] focus:outline-none focus:border-[var(--hg-accent)]"
+                />
+              </div>
 
               {(['all', 'Hybrid', 'On-site', 'Remote'] as const).map((mode) => (
                 <button
@@ -781,7 +754,7 @@ export function LoginPage({
           ) : visibleJobs.length === 0 ? (
             <div className="rounded-[12px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-8 text-center space-y-3">
               <p className="font-serif-display text-lg font-semibold text-[var(--hg-fg)]">
-                No matching local jobs found
+                No matching jobs found
               </p>
               <p className="text-xs sm:text-sm text-[var(--hg-muted-fg)]">
                 Try another neighborhood, skill keyword, or reset the work mode filter.
@@ -878,7 +851,7 @@ export function LoginPage({
                   >
                     {showAllJobs
                       ? 'Show fewer roles'
-                      : `Show all ${filteredJobs.length} live roles`}
+                      : `Show all ${formatTwoDigit(filteredJobs.length)} live roles`}
                   </button>
                 </div>
               )}
@@ -894,103 +867,18 @@ export function LoginPage({
           id="neighborhoods"
           className="scroll-mt-20 max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 space-y-14"
         >
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            <div className="lg:col-span-4 space-y-3">
-              <p className="font-mono-tabular text-[11px] uppercase tracking-widest font-semibold text-[var(--hg-accent)]">
-                Neighborhoods &amp; Cities
-              </p>
-              <h2 className="font-serif-display text-2xl sm:text-4xl font-semibold text-[var(--hg-fg)] [text-wrap:balance]">
-                Find jobs by neighborhood and city
-              </h2>
-              <p className="text-sm text-[var(--hg-muted-fg)] leading-relaxed">
-                Pick an area and city below to view matching open jobs right away.
-              </p>
-
-              {activeHub && (
-                <div className="rounded-[12px] border border-[var(--hg-border)] bg-[var(--hg-surface)] p-5 space-y-3 mt-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-serif-display text-xl font-semibold text-[var(--hg-fg)]">
-                      {activeHub.name}, {activeHub.city}
-                    </h3>
-                    <MapPin className="w-4 h-4 text-[var(--hg-accent)] shrink-0" />
-                  </div>
-                  <p className="text-xs text-[var(--hg-muted-fg)]">{activeHub.highlight}</p>
-                  <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[var(--hg-border)]">
-                    <div>
-                      <p className="font-mono-tabular text-xl font-semibold text-[var(--hg-fg)]">
-                        {activeHub.liveRoles}
-                      </p>
-                      <p className="text-[11px] text-[var(--hg-muted-fg)]">Matching roles</p>
-                    </div>
-                    <div>
-                      <p className="font-mono-tabular text-xl font-semibold text-[var(--hg-fg)]">
-                        {activeHub.localCandidates}
-                      </p>
-                      <p className="text-[11px] text-[var(--hg-muted-fg)]">Local profiles</p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const hasAreaMatch = (landingData?.jobs || []).some((j) =>
-                        (j.locations || []).some((l) =>
-                          l.toLowerCase().includes(activeHub.name.toLowerCase())
-                        )
-                      );
-                      if (hasAreaMatch) {
-                        setHeroSearchInput(activeHub.name);
-                        setActiveQuery(activeHub.name);
-                        setCityFilter('all');
-                      } else {
-                        setHeroSearchInput('');
-                        setActiveQuery('');
-                        setCityFilter(activeHub.city);
-                      }
-                      setShowAllJobs(true);
-                      scrollToSection('jobs');
-                    }}
-                    className="w-full min-h-[42px] px-4 rounded-[6px] fancy-gradient-btn text-xs font-semibold cursor-pointer"
-                  >
-                    Find jobs in {activeHub.name}, {activeHub.city}
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* 6 balanced hubs -> 1x6 mobile, 2x3 tablet & desktop */}
-            <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {(landingData?.hubs || []).map((hub) => {
-                const isSelected = hub.name === activeHub?.name;
-                return (
-                  <button
-                    key={hub.name}
-                    type="button"
-                    onClick={() => setActiveHubName(hub.name)}
-                    className={`text-left rounded-[10px] border p-4 sm:p-5 transition-all cursor-pointer space-y-1.5 flex flex-col justify-between ${
-                      isSelected
-                        ? 'border-[var(--hg-accent)]/40 bg-[var(--hg-accent-soft)] shadow-sm'
-                        : 'border-[var(--hg-border)] bg-[var(--hg-surface)] hover:border-[var(--hg-accent)]/35'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-serif-display text-lg font-semibold text-[var(--hg-fg)]">
-                        {hub.name}
-                      </span>
-                      <span
-                        className={`font-mono-tabular text-xs font-semibold whitespace-nowrap shrink-0 ${
-                          isSelected ? 'text-[var(--hg-accent)]' : 'text-[var(--hg-muted-fg)]'
-                        }`}
-                      >
-                        {hub.liveRoles} roles
-                      </span>
-                    </div>
-                    <p className="text-xs text-[var(--hg-muted-fg)]">{hub.city}</p>
-                    <p className="text-[11px] text-[var(--hg-muted-fg)]">{hub.highlight}</p>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <LocationExplorer
+            hubs={landingData?.hubs || []}
+            jobs={landingData?.jobs || []}
+            onFindJobs={(locationQuery) => {
+              setHeroSearchInput('');
+              setActiveQuery('');
+              setCityFilter(locationQuery || 'all');
+              setShowAllJobs(true);
+              scrollToSection('jobs');
+            }}
+            onPostJob={() => openSignInModal('recruiter')}
+          />
 
           {/* INTERACTIVE ANIMATED 4-PHOTO FOR CANDIDATES & FOR HIRING TEAMS */}
           <ForTeamsShowcase onOpenSignIn={openSignInModal} />
@@ -1051,8 +939,8 @@ export function LoginPage({
                   const activeFaq = FAQ_ITEMS[activeIdx] || FAQ_ITEMS[0];
                   const quickActions = [
                     { label: 'Try commute preview', onClick: () => scrollToSection('how-it-works') },
-                    { label: 'Explore open jobs', onClick: () => scrollToSection('jobs') },
-                    { label: 'Post a local job', onClick: () => openSignInModal('recruiter') },
+                    { label: 'Explore neighborhood jobs', onClick: () => scrollToSection('jobs') },
+                    { label: 'Post a job', onClick: () => openSignInModal('recruiter') },
                     { label: 'Sign in with Google', onClick: () => openSignInModal('candidate') },
                   ];
                   const action = quickActions[activeIdx] || quickActions[0];
@@ -1257,7 +1145,7 @@ export function LoginPage({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={{ duration: 0.18 }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-[12px] fancy-card-glow p-5 sm:p-7 shadow-float space-y-5"
+            className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-[12px] fancy-card-glow p-5 sm:p-7 shadow-float space-y-5"
           >
             <div className="flex items-start justify-between gap-3 border-b border-[var(--hg-border)] pb-3">
               <div>
@@ -1354,9 +1242,35 @@ export function LoginPage({
               <ArrowRight className="w-4 h-4" />
             </button>
 
+            <div className="flex items-center gap-3 text-[11px] text-[var(--hg-muted-fg)]">
+              <span className="h-px flex-1 bg-[var(--hg-border)]" />
+              <span>or</span>
+              <span className="h-px flex-1 bg-[var(--hg-border)]" />
+            </div>
+
+            <EmailPasswordAuthForm
+              role={role}
+              companyName={companyName}
+              onSuccess={(needsOnboard) => {
+                setAuthModalOpen(false);
+                setApplyingJob(null);
+                onSuccess(needsOnboard);
+              }}
+              onAdminRedirect={(adminAddr) => {
+                setAuthModalOpen(false);
+                setApplyingJob(null);
+                setAdminEmail(adminAddr);
+                setIsAdminRoute(true);
+                pushToast({
+                  title: 'Please sign in via the Admin portal.',
+                  variant: 'info',
+                });
+              }}
+            />
+
             <div className="pt-2 border-t border-[var(--hg-border)] flex items-center gap-2 text-[11px] text-[var(--hg-muted-fg)]">
               <ShieldCheck className="w-3.5 h-3.5 text-[var(--hg-accent)] shrink-0" />
-              <span>Secured by Firebase Auth</span>
+              <span>Secured by Firebase Auth &amp; encrypted passwords</span>
             </div>
           </motion.div>
         </div>

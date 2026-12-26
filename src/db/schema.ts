@@ -30,6 +30,10 @@ export const users = pgTable('users', {
   createdAt: text('created_at').notNull(),
   leftAt: text('left_at').notNull().default(''),
   lastSeenAt: text('last_seen_at').notNull(),
+  passwordHash: text('password_hash').notNull().default(''),
+  resetCodeHash: text('reset_code_hash').notNull().default(''),
+  resetCodeExpiresAt: text('reset_code_expires_at').notNull().default(''),
+  resetCodeAttempts: integer('reset_code_attempts').notNull().default(0),
 });
 
 export const companies = pgTable('companies', {

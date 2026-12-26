@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -31,21 +32,32 @@ import {
   getEnvAdminPassword,
   hashAdminPassword,
   hashMfaAnswer,
+  hashResetCode,
   normalizeMfaAnswer,
   signAdminMfaExportToken,
   signAdminSessionToken,
+  signUserSessionToken,
   verifyAdminMfaExportToken,
   verifyAdminPasswordHash,
   verifyAdminSessionToken,
   verifyMfaAnswer,
   verifyPlainPasswordConstantTime,
+  verifyResetCode,
+  verifyUserSessionToken,
 } from './server/adminAuth.ts';
 import {
   buildAllDataExcelBuffer,
   buildAuditExcelBuffer,
   buildTableCsv,
 } from './server/adminExport.ts';
-import { runWeeklyAvailabilityReminderSweep } from './server/email.ts';
+import {
+  reverseGeocodeLocation,
+  suggestLocations,
+} from './server/geo.ts';
+import {
+  runWeeklyAvailabilityReminderSweep,
+  sendPasswordResetEmail,
+} from './server/email.ts';
 import { handleRpcAction } from './server/rpc.ts';
 import {
   exploreLocationWithMapsGrounding,
@@ -215,6 +227,30 @@ async function bootstrap() {
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, data: { service: 'Hireginie Job Board', version: '2.0.0' } });
+  });
+
+  app.get('/api/geo/suggest', async (req, res) => {
+    try {
+      const q = String(req.query.q || '').trim().slice(0, 120);
+      const items = await suggestLocations(q);
+      res.json({ ok: true, data: { suggestions: items } });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'Location search unavailable.' });
+    }
+  });
+
+  app.get('/api/geo/reverse', async (req, res) => {
+    try {
+      const lat = Number(req.query.lat);
+      const lng = Number(req.query.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+        return res.status(400).json({ ok: false, error: 'Valid latitude and longitude are required.' });
+      }
+      const data = await reverseGeocodeLocation(lat, lng);
+      res.json({ ok: true, data });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'Could not detect location.' });
+    }
   });
 
   app.get('/api/public/landing', async (_req, res) => {
@@ -522,6 +558,619 @@ async function bootstrap() {
       rec.count += 1;
     }
   };
+
+  // --- Email & Password Authentication (Candidate & Recruiter) ---
+  const emailAuthRateBuckets = new Map<string, { count: number; resetAt: number }>();
+  const isValidEmailAddress = (raw: string): boolean =>
+    /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(raw);
+
+  const checkEmailRateLimit = (
+    key: string,
+    maxRequests: number,
+    windowMs = 15 * 60 * 1000
+  ): boolean => {
+    const now = Date.now();
+    const rec = emailAuthRateBuckets.get(key);
+    if (!rec || rec.resetAt < now) {
+      emailAuthRateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+      return true;
+    }
+    if (rec.count >= maxRequests) return false;
+    rec.count += 1;
+    return true;
+  };
+
+  const isReservedAdminEmail = (
+    cleanEmail: string,
+    settingsRow: { adminEmails?: string | null }
+  ): boolean => {
+    if (cleanEmail === getConfiguredAdminEmail()) return true;
+    const list = String(settingsRow.adminEmails || '')
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean);
+    return list.includes(cleanEmail);
+  };
+
+  app.post('/api/auth/email/check', async (req, res) => {
+    try {
+      await ensureSeeded();
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      if (!isValidEmailAddress(email)) {
+        res.status(400).json({ ok: false, error: 'Please enter a valid email address.' });
+        return;
+      }
+      const ipKey = `chk:${req.ip || 'ip'}`;
+      if (!checkEmailRateLimit(ipKey, 40, 10 * 60 * 1000)) {
+        res.status(429).json({ ok: false, error: 'Too many requests. Please wait a few minutes.' });
+        return;
+      }
+
+      const globalSettings = await getSettingsRow();
+      if (isReservedAdminEmail(email, globalSettings)) {
+        res.json({
+          ok: true,
+          data: { mode: 'admin_redirect', exists: true, hasPassword: true },
+        });
+        return;
+      }
+
+      const existingRows = await db
+        .select()
+        .from(users)
+        .where(eq(users.email, email))
+        .limit(1);
+
+      if (existingRows.length === 0) {
+        res.json({
+          ok: true,
+          data: { mode: 'set_password', exists: false, hasPassword: false },
+        });
+        return;
+      }
+
+      const existing = existingRows[0];
+      if (existing.role === 'admin') {
+        res.json({
+          ok: true,
+          data: { mode: 'admin_redirect', exists: true, hasPassword: true },
+        });
+        return;
+      }
+      if (existing.status === 'suspended') {
+        res.status(403).json({
+          ok: false,
+          error: 'This account has been deactivated. Contact support for help.',
+        });
+        return;
+      }
+      if (existing.passwordHash) {
+        res.json({
+          ok: true,
+          data: { mode: 'login', exists: true, hasPassword: true },
+        });
+        return;
+      }
+
+      res.json({
+        ok: true,
+        data: { mode: 'verify_set_password', exists: true, hasPassword: false },
+      });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'Could not check email.' });
+    }
+  });
+
+  app.post('/api/auth/email/set-password', async (req, res) => {
+    try {
+      await ensureSeeded();
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      const password = String(req.body?.password || '');
+      const confirmPassword = String(req.body?.confirmPassword || '');
+      const rawName = String(req.body?.name || '').trim().slice(0, 80);
+      const companyName = String(req.body?.companyName || '').trim().slice(0, 100);
+      const requestedRole: UserRole =
+        req.body?.role === 'recruiter' ? 'recruiter' : 'candidate';
+      const code = String(req.body?.code || '').trim();
+
+      if (!isValidEmailAddress(email)) {
+        res.status(400).json({ ok: false, error: 'Please enter a valid email address.' });
+        return;
+      }
+      if (password.length < 8) {
+        res.status(400).json({ ok: false, error: 'Password must be at least 8 characters long.' });
+        return;
+      }
+      if (password.length > 128) {
+        res.status(400).json({ ok: false, error: 'Password is too long.' });
+        return;
+      }
+      if (password !== confirmPassword) {
+        res.status(400).json({ ok: false, error: 'Passwords do not match.' });
+        return;
+      }
+
+      const rateKey = `set:${req.ip || 'ip'}:${email}`;
+      if (!checkEmailRateLimit(rateKey, 10, 15 * 60 * 1000)) {
+        res.status(429).json({ ok: false, error: 'Too many attempts. Please try again later.' });
+        return;
+      }
+
+      const globalSettings = await getSettingsRow();
+      if (isReservedAdminEmail(email, globalSettings)) {
+        res.status(403).json({ ok: false, error: 'Admin accounts must sign in from the Admin portal.' });
+        return;
+      }
+
+      const existingRows = await db
+        .select()
+        .from(users)
+        .where(eq(users.email, email))
+        .limit(1);
+
+      const now = new Date().toISOString();
+
+      if (existingRows.length > 0) {
+        const existing = existingRows[0];
+        if (existing.role === 'admin') {
+          res.status(403).json({ ok: false, error: 'Admin accounts must sign in from the Admin portal.' });
+          return;
+        }
+        if (existing.status === 'suspended') {
+          res.status(403).json({ ok: false, error: 'This account has been deactivated.' });
+          return;
+        }
+        if (existing.passwordHash) {
+          res.status(409).json({
+            ok: false,
+            error: 'A password is already set for this email. Please sign in or use Forgot password.',
+          });
+          return;
+        }
+
+        // Existing Google-only account: require 6-digit email verification code before attaching a password
+        if (!/^\d{6}$/.test(code)) {
+          res.status(400).json({
+            ok: false,
+            error: 'Enter the 6-digit verification code sent to your email, or sign in with Google.',
+          });
+          return;
+        }
+        const expiresMs = Date.parse(existing.resetCodeExpiresAt || '');
+        if (!existing.resetCodeHash || !Number.isFinite(expiresMs) || expiresMs < Date.now()) {
+          res.status(400).json({
+            ok: false,
+            error: 'Verification code expired. Please request a new code.',
+          });
+          return;
+        }
+        if ((existing.resetCodeAttempts || 0) >= 5) {
+          res.status(429).json({
+            ok: false,
+            error: 'Too many invalid codes. Please request a new verification code.',
+          });
+          return;
+        }
+        if (!verifyResetCode(email, code, existing.resetCodeHash)) {
+          const nextAttempts = (existing.resetCodeAttempts || 0) + 1;
+          await db
+            .update(users)
+            .set({
+              resetCodeAttempts: nextAttempts,
+              ...(nextAttempts >= 5 ? { resetCodeHash: '', resetCodeExpiresAt: '' } : {}),
+            })
+            .where(eq(users.id, existing.id));
+          res.status(401).json({ ok: false, error: 'Invalid verification code.' });
+          return;
+        }
+
+        const newHash = hashAdminPassword(password);
+        const [updated] = await db
+          .update(users)
+          .set({
+            passwordHash: newHash,
+            resetCodeHash: '',
+            resetCodeExpiresAt: '',
+            resetCodeAttempts: 0,
+            lastSeenAt: now,
+          })
+          .where(eq(users.id, existing.id))
+          .returning();
+
+        await db.insert(auditLogs).values({
+          id: `aud_${crypto.randomBytes(6).toString('hex')}`,
+          actorId: updated.id,
+          actorEmail: updated.email,
+          actorRole: updated.role,
+          action: 'auth.passwordSet',
+          entity: 'User',
+          entityId: updated.id,
+          detail: `Verified email and set password for existing account ${updated.email}`,
+          createdAt: now,
+        });
+
+        const token = signUserSessionToken({
+          id: updated.id,
+          uid: updated.uid,
+          email: updated.email,
+          name: updated.name,
+        });
+        res.json({ ok: true, data: { token, email: updated.email } });
+        return;
+      }
+
+      // Brand-new email account creation with salted scrypt password hash
+      const uid = `pwd_${crypto.randomUUID()}`;
+      const displayName = rawName || email.split('@')[0] || 'Hireginie User';
+      const created = await getOrCreateUser({
+        uid,
+        email,
+        name: displayName,
+        requestedRole,
+        companyName: companyName || undefined,
+      });
+
+      const newHash = hashAdminPassword(password);
+      await db
+        .update(users)
+        .set({ passwordHash: newHash, lastSeenAt: now })
+        .where(eq(users.id, created.id));
+
+      await db.insert(auditLogs).values({
+        id: `aud_${crypto.randomBytes(6).toString('hex')}`,
+        actorId: created.id,
+        actorEmail: created.email,
+        actorRole: created.role,
+        action: 'auth.emailSignup',
+        entity: 'User',
+        entityId: created.id,
+        detail: `First-time email & password account created (${created.role})`,
+        createdAt: now,
+      });
+
+      const token = signUserSessionToken({
+        id: created.id,
+        uid,
+        email: created.email,
+        name: created.name,
+      });
+      res.status(201).json({ ok: true, data: { token, email: created.email } });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'Could not set password.' });
+    }
+  });
+
+  app.post('/api/auth/email/login', async (req, res) => {
+    try {
+      await ensureSeeded();
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      const password = String(req.body?.password || '');
+
+      if (!isValidEmailAddress(email) || !password) {
+        res.status(400).json({ ok: false, error: 'Email and password are required.' });
+        return;
+      }
+
+      const rateKey = `login:${req.ip || 'ip'}:${email}`;
+      if (!checkEmailRateLimit(rateKey, 10, 15 * 60 * 1000)) {
+        res.status(429).json({
+          ok: false,
+          error: 'Too many sign-in attempts. Please wait 15 minutes and try again.',
+        });
+        return;
+      }
+
+      const globalSettings = await getSettingsRow();
+      if (isReservedAdminEmail(email, globalSettings)) {
+        res.status(403).json({
+          ok: false,
+          error: 'Admin accounts must sign in from the Admin portal.',
+        });
+        return;
+      }
+
+      const rows = await db
+        .select()
+        .from(users)
+        .where(eq(users.email, email))
+        .limit(1);
+
+      if (rows.length === 0 || !rows[0].passwordHash) {
+        res.status(401).json({ ok: false, error: 'Invalid email or password.' });
+        return;
+      }
+
+      const userRow = rows[0];
+      if (userRow.role === 'admin') {
+        res.status(403).json({
+          ok: false,
+          error: 'Admin accounts must sign in from the Admin portal.',
+        });
+        return;
+      }
+      if (userRow.status === 'suspended') {
+        res.status(403).json({
+          ok: false,
+          error: 'This account has been deactivated. Contact support for help.',
+        });
+        return;
+      }
+      if (!verifyAdminPasswordHash(password, userRow.passwordHash)) {
+        res.status(401).json({ ok: false, error: 'Invalid email or password.' });
+        return;
+      }
+
+      const now = new Date().toISOString();
+      await db
+        .update(users)
+        .set({ lastSeenAt: now })
+        .where(eq(users.id, userRow.id));
+
+      await db.insert(auditLogs).values({
+        id: `aud_${crypto.randomBytes(6).toString('hex')}`,
+        actorId: userRow.id,
+        actorEmail: userRow.email,
+        actorRole: userRow.role,
+        action: 'auth.emailLogin',
+        entity: 'User',
+        entityId: userRow.id,
+        detail: `Signed in with email & password`,
+        createdAt: now,
+      });
+
+      const token = signUserSessionToken({
+        id: userRow.id,
+        uid: userRow.uid,
+        email: userRow.email,
+        name: userRow.name,
+      });
+      res.json({ ok: true, data: { token, email: userRow.email } });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'Sign in failed.' });
+    }
+  });
+
+  app.post('/api/auth/email/forgot-password', async (req, res) => {
+    try {
+      await ensureSeeded();
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      const purpose = req.body?.purpose === 'verify_set' ? 'verify_set' : 'reset';
+      if (!isValidEmailAddress(email)) {
+        res.status(400).json({ ok: false, error: 'Please enter a valid email address.' });
+        return;
+      }
+
+      const rateKey = `forgot:${req.ip || 'ip'}:${email}`;
+      if (!checkEmailRateLimit(rateKey, 5, 15 * 60 * 1000)) {
+        res.status(429).json({
+          ok: false,
+          error: 'Too many code requests. Please wait 15 minutes before trying again.',
+        });
+        return;
+      }
+
+      const globalSettings = await getSettingsRow();
+      if (isReservedAdminEmail(email, globalSettings)) {
+        res.status(403).json({
+          ok: false,
+          error: 'Admin passwords are managed in the Admin portal.',
+        });
+        return;
+      }
+
+      const rows = await db
+        .select()
+        .from(users)
+        .where(eq(users.email, email))
+        .limit(1);
+
+      // Avoid leaking whether unknown emails are registered
+      if (rows.length === 0 || rows[0].role === 'admin' || rows[0].status === 'suspended') {
+        res.json({
+          ok: true,
+          data: {
+            sent: true,
+            delivery: 'sent',
+            message: 'If an account matches this email, a 6-digit verification code has been sent.',
+          },
+        });
+        return;
+      }
+
+      const userRow = rows[0];
+      const code = String(crypto.randomInt(100000, 1000000));
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + 15 * 60 * 1000).toISOString();
+
+      await db
+        .update(users)
+        .set({
+          resetCodeHash: hashResetCode(email, code),
+          resetCodeExpiresAt: expiresAt,
+          resetCodeAttempts: 0,
+        })
+        .where(eq(users.id, userRow.id));
+
+      const emailRes = await sendPasswordResetEmail({
+        recipientEmail: email,
+        recipientName: userRow.name,
+        code,
+        purpose,
+      });
+
+      await db.insert(emailLogs).values({
+        id: `email_${crypto.randomBytes(6).toString('hex')}`,
+        recipientUserId: userRow.id,
+        recipientEmail: email,
+        recipientName: userRow.name,
+        subject: emailRes.subject,
+        body: emailRes.body,
+        status: emailRes.status,
+        provider: emailRes.provider,
+        triggerType: 'password_reset',
+        createdAt: now.toISOString(),
+      });
+
+      await db.insert(auditLogs).values({
+        id: `aud_${crypto.randomBytes(6).toString('hex')}`,
+        actorId: userRow.id,
+        actorEmail: userRow.email,
+        actorRole: userRow.role,
+        action: purpose === 'verify_set' ? 'auth.verifySetRequested' : 'auth.passwordResetRequested',
+        entity: 'User',
+        entityId: userRow.id,
+        detail: `Password code requested (${emailRes.status})`,
+        createdAt: now.toISOString(),
+      });
+
+      if (emailRes.status === 'logged') {
+        res.json({
+          ok: true,
+          data: {
+            sent: true,
+            delivery: 'logged',
+            message:
+              'Email delivery (SMTP) is not configured yet on this server, so the code could not be emailed. Sign in with Google or configure SMTP to receive reset codes.',
+          },
+        });
+        return;
+      }
+
+      if (emailRes.status === 'failed') {
+        res.status(502).json({
+          ok: false,
+          error: 'Could not deliver the verification email right now. Please try again or sign in with Google.',
+        });
+        return;
+      }
+
+      res.json({
+        ok: true,
+        data: {
+          sent: true,
+          delivery: 'sent',
+          message: `A 6-digit code was sent to ${email}. It expires in 15 minutes.`,
+        },
+      });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'Could not send reset code.' });
+    }
+  });
+
+  app.post('/api/auth/email/reset-password', async (req, res) => {
+    try {
+      await ensureSeeded();
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      const code = String(req.body?.code || '').trim();
+      const newPassword = String(req.body?.newPassword || '');
+      const confirmPassword = String(req.body?.confirmPassword || '');
+
+      if (!isValidEmailAddress(email)) {
+        res.status(400).json({ ok: false, error: 'Please enter a valid email address.' });
+        return;
+      }
+      if (!/^\d{6}$/.test(code)) {
+        res.status(400).json({ ok: false, error: 'Please enter the 6-digit code from your email.' });
+        return;
+      }
+      if (newPassword.length < 8 || newPassword.length > 128) {
+        res.status(400).json({ ok: false, error: 'New password must be between 8 and 128 characters.' });
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        res.status(400).json({ ok: false, error: 'Passwords do not match.' });
+        return;
+      }
+
+      const rateKey = `reset:${req.ip || 'ip'}:${email}`;
+      if (!checkEmailRateLimit(rateKey, 10, 15 * 60 * 1000)) {
+        res.status(429).json({
+          ok: false,
+          error: 'Too many attempts. Please wait 15 minutes and try again.',
+        });
+        return;
+      }
+
+      const globalSettings = await getSettingsRow();
+      if (isReservedAdminEmail(email, globalSettings)) {
+        res.status(403).json({
+          ok: false,
+          error: 'Admin passwords must be managed in the Admin portal.',
+        });
+        return;
+      }
+
+      const rows = await db
+        .select()
+        .from(users)
+        .where(eq(users.email, email))
+        .limit(1);
+
+      if (rows.length === 0 || rows[0].role === 'admin' || rows[0].status === 'suspended') {
+        res.status(401).json({ ok: false, error: 'Invalid or expired reset code.' });
+        return;
+      }
+
+      const userRow = rows[0];
+      const expiresMs = Date.parse(userRow.resetCodeExpiresAt || '');
+      if (!userRow.resetCodeHash || !Number.isFinite(expiresMs) || expiresMs < Date.now()) {
+        res.status(400).json({ ok: false, error: 'Reset code has expired. Please request a new one.' });
+        return;
+      }
+      if ((userRow.resetCodeAttempts || 0) >= 5) {
+        res.status(429).json({ ok: false, error: 'Too many invalid attempts. Please request a new code.' });
+        return;
+      }
+      if (!verifyResetCode(email, code, userRow.resetCodeHash)) {
+        const nextAttempts = (userRow.resetCodeAttempts || 0) + 1;
+        await db
+          .update(users)
+          .set({
+            resetCodeAttempts: nextAttempts,
+            ...(nextAttempts >= 5 ? { resetCodeHash: '', resetCodeExpiresAt: '' } : {}),
+          })
+          .where(eq(users.id, userRow.id));
+        res.status(401).json({ ok: false, error: 'Invalid reset code.' });
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const newHash = hashAdminPassword(newPassword);
+      const [updated] = await db
+        .update(users)
+        .set({
+          passwordHash: newHash,
+          resetCodeHash: '',
+          resetCodeExpiresAt: '',
+          resetCodeAttempts: 0,
+          lastSeenAt: now,
+        })
+        .where(eq(users.id, userRow.id))
+        .returning();
+
+      await db.insert(auditLogs).values({
+        id: `aud_${crypto.randomBytes(6).toString('hex')}`,
+        actorId: updated.id,
+        actorEmail: updated.email,
+        actorRole: updated.role,
+        action: 'auth.passwordReset',
+        entity: 'User',
+        entityId: updated.id,
+        detail: `Password reset completed via email verification code`,
+        createdAt: now,
+      });
+
+      const token = signUserSessionToken({
+        id: updated.id,
+        uid: updated.uid,
+        email: updated.email,
+        name: updated.name,
+      });
+      res.json({ ok: true, data: { token, email: updated.email } });
+    } catch (err: any) {
+      res.status(500).json({ ok: false, error: err?.message || 'Could not reset password.' });
+    }
+  });
 
   const loadAllExportTables = async (): Promise<Record<string, Record<string, any>[]>> => {
     const [u, c, p, j, a, t, m, q, aud, el] = await Promise.all([
@@ -1468,8 +2117,11 @@ async function bootstrap() {
         return;
       }
       const adminSession = verifyAdminSessionToken(token);
+      const userSession = adminSession ? null : verifyUserSessionToken(token);
       const decoded = adminSession
         ? adminSession
+        : userSession
+        ? userSession
         : await adminAuth.verifyIdToken(token);
       const user = await getOrCreateUser({
         uid: decoded.uid,

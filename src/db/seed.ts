@@ -47,7 +47,12 @@ const TABLE_DDL: [string, string][] = [
       avatar_url text,
       company_id text,
       created_at text NOT NULL,
-      last_seen_at text NOT NULL
+      left_at text NOT NULL DEFAULT '',
+      last_seen_at text NOT NULL,
+      password_hash text NOT NULL DEFAULT '',
+      reset_code_hash text NOT NULL DEFAULT '',
+      reset_code_expires_at text NOT NULL DEFAULT '',
+      reset_code_attempts integer NOT NULL DEFAULT 0
     );`,
   ],
   [
@@ -324,6 +329,10 @@ const TABLE_DDL: [string, string][] = [
 
 const MIGRATION_STATEMENTS: string[] = [
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS left_at text NOT NULL DEFAULT '';`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash text NOT NULL DEFAULT '';`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_code_hash text NOT NULL DEFAULT '';`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_code_expires_at text NOT NULL DEFAULT '';`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS reset_code_attempts integer NOT NULL DEFAULT 0;`,
   `ALTER TABLE candidate_profiles ADD COLUMN IF NOT EXISTS is_laid_off boolean NOT NULL DEFAULT false;`,
   `ALTER TABLE candidate_profiles ADD COLUMN IF NOT EXISTS previous_mnc text NOT NULL DEFAULT '';`,
   `ALTER TABLE candidate_profiles ADD COLUMN IF NOT EXISTS availability_confirmed_at text NOT NULL DEFAULT '';`,

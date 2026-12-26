@@ -17,7 +17,10 @@ import {
   callRpc,
   getAuthToken,
   loginWithAdminPassword,
+  loginWithEmailPassword,
+  resetEmailPassword,
   setAuthToken,
+  setEmailPassword,
   setupAdminPassword,
 } from '../lib/api';
 import type { CandidateProfile, Company, User, UserRole } from '../types';
@@ -43,6 +46,22 @@ interface AuthContextValue {
   }) => Promise<{ needsOnboarding: boolean }>;
   loginAsAdmin: (email: string, password: string) => Promise<{ needsOnboarding: boolean }>;
   claimAdminAccess: (email: string, password: string) => Promise<{ needsOnboarding: boolean }>;
+  loginWithEmail: (email: string, password: string) => Promise<{ needsOnboarding: boolean }>;
+  setupEmailPassword: (payload: {
+    email: string;
+    password: string;
+    confirmPassword: string;
+    name?: string;
+    role?: 'candidate' | 'recruiter';
+    companyName?: string;
+    code?: string;
+  }) => Promise<{ needsOnboarding: boolean }>;
+  completeEmailPasswordReset: (payload: {
+    email: string;
+    code: string;
+    newPassword: string;
+    confirmPassword: string;
+  }) => Promise<{ needsOnboarding: boolean }>;
   connectGoogleSheets: () => Promise<string>;
   clearGoogleSheetsToken: () => void;
   switchWorkspaceRole: (role: UserRole) => Promise<{ needsOnboarding: boolean }>;
@@ -194,6 +213,43 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { needsOnboarding: Boolean(res.needsOnboarding) };
   };
 
+  const loginWithEmail = async (email: string, password: string) => {
+    const { token } = await loginWithEmailPassword(email, password);
+    hasCustomAdminSession = true;
+    setAuthToken(token);
+    const res = await fetchMe();
+    return { needsOnboarding: Boolean(res.needsOnboarding) };
+  };
+
+  const setupEmailPassword = async (payload: {
+    email: string;
+    password: string;
+    confirmPassword: string;
+    name?: string;
+    role?: 'candidate' | 'recruiter';
+    companyName?: string;
+    code?: string;
+  }) => {
+    const { token } = await setEmailPassword(payload);
+    hasCustomAdminSession = true;
+    setAuthToken(token);
+    const res = await fetchMe();
+    return { needsOnboarding: Boolean(res.needsOnboarding) };
+  };
+
+  const completeEmailPasswordReset = async (payload: {
+    email: string;
+    code: string;
+    newPassword: string;
+    confirmPassword: string;
+  }) => {
+    const { token } = await resetEmailPassword(payload);
+    hasCustomAdminSession = true;
+    setAuthToken(token);
+    const res = await fetchMe();
+    return { needsOnboarding: Boolean(res.needsOnboarding) };
+  };
+
   const clearGoogleSheetsToken = useCallback(() => {
     cachedGoogleAccessToken = null;
     setGoogleAccessToken(null);
@@ -273,6 +329,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loginWithGoogle,
         loginAsAdmin,
         claimAdminAccess,
+        loginWithEmail,
+        setupEmailPassword,
+        completeEmailPasswordReset,
         connectGoogleSheets,
         clearGoogleSheetsToken,
         switchWorkspaceRole,

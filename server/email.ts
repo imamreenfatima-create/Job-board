@@ -253,3 +253,100 @@ export async function runWeeklyAvailabilityReminderSweep(
 
   return { checkedCount, staleCount, sentCount, skippedCount, emails: createdLogs };
 }
+
+function escapeHtml(raw: string): string {
+  return String(raw)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+export async function sendPasswordResetEmail(params: {
+  recipientEmail: string;
+  recipientName: string;
+  code: string;
+  purpose: 'reset' | 'verify_set';
+}): Promise<{
+  status: 'sent' | 'logged' | 'failed';
+  provider: string;
+  subject: string;
+  body: string;
+}> {
+  const firstName = (params.recipientName || 'there').split(' ')[0];
+  const isVerifySet = params.purpose === 'verify_set';
+  const subject = isVerifySet
+    ? 'Your Hireginie AI verification code to set a password'
+    : 'Your Hireginie AI password reset code';
+
+  const body = [
+    `Hi ${firstName},`,
+    ``,
+    isVerifySet
+      ? `Use this 6-digit verification code to set a password for your Hireginie AI account:`
+      : `Use this 6-digit verification code to reset your Hireginie AI password:`,
+    ``,
+    `Code: ${params.code}`,
+    ``,
+    `This code expires in 15 minutes. If you did not request this, you can safely ignore this email.`,
+    ``,
+    `— Hireginie AI`,
+  ].join('\n');
+
+  const safeBody = [
+    `Hi ${firstName},`,
+    ``,
+    isVerifySet
+      ? `A verification code was requested to set a password for your Hireginie AI account (expires in 15 minutes).`
+      : `A password reset code was requested for your Hireginie AI account (expires in 15 minutes).`,
+    ``,
+    `— Hireginie AI`,
+  ].join('\n');
+
+  const smtp = getSmtpTransporter();
+  if (!smtp) {
+    return {
+      status: 'logged',
+      provider: 'hireginie-inapp-mailer',
+      subject,
+      body: safeBody,
+    };
+  }
+
+  try {
+    const from = process.env.SMTP_FROM?.trim() || 'Hireginie AI <alerts@hireginie.ai>';
+    const html = body
+      .split('\n')
+      .map((line) =>
+        line
+          ? line.startsWith('Code: ')
+            ? `<p style="margin:12px 0;font-family:monospace;font-size:22px;font-weight:700;letter-spacing:4px;color:#18273A;">${escapeHtml(line.replace('Code: ', ''))}</p>`
+            : `<p style="margin:0 0 8px 0;font-family:sans-serif;font-size:14px;color:#111827;">${escapeHtml(line)}</p>`
+          : '<br/>'
+      )
+      .join('');
+
+    await smtp.transporter.sendMail({
+      from,
+      to: params.recipientEmail,
+      subject,
+      text: body,
+      html,
+    });
+    return {
+      status: 'sent',
+      provider: smtp.provider,
+      subject,
+      body: safeBody,
+    };
+  } catch (err) {
+    console.error('Failed sending password reset email:', err);
+    return {
+      status: 'failed',
+      provider: smtp.provider,
+      subject,
+      body: safeBody,
+    };
+  }
+}
+

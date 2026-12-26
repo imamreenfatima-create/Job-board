@@ -288,6 +288,101 @@ export async function loginWithAdminPassword(
   return json.data;
 }
 
+export type EmailAuthCheckMode =
+  | 'set_password'
+  | 'login'
+  | 'verify_set_password'
+  | 'admin_redirect';
+
+export async function checkEmailAuth(email: string): Promise<{
+  mode: EmailAuthCheckMode;
+  exists: boolean;
+  hasPassword: boolean;
+}> {
+  const res = await fetch('/api/auth/email/check', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+  const json = await readJsonSafe<{ ok?: boolean; data?: any; error?: string }>(res);
+  if (!res.ok || !json.ok) {
+    throw new Error(json?.error || 'Could not check this email address.');
+  }
+  return json.data;
+}
+
+export async function setEmailPassword(payload: {
+  email: string;
+  password: string;
+  confirmPassword: string;
+  name?: string;
+  role?: 'candidate' | 'recruiter';
+  companyName?: string;
+  code?: string;
+}): Promise<{ token: string; email: string }> {
+  const res = await fetch('/api/auth/email/set-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const json = await readJsonSafe<{ ok?: boolean; data?: any; error?: string }>(res);
+  if (!res.ok || !json.ok) {
+    throw new Error(json?.error || 'Could not set password.');
+  }
+  return json.data;
+}
+
+export async function loginWithEmailPassword(
+  email: string,
+  password: string
+): Promise<{ token: string; email: string }> {
+  const res = await fetch('/api/auth/email/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  const json = await readJsonSafe<{ ok?: boolean; data?: any; error?: string }>(res);
+  if (!res.ok || !json.ok) {
+    throw new Error(json?.error || 'Invalid email or password.');
+  }
+  return json.data;
+}
+
+export async function requestEmailPasswordReset(
+  email: string,
+  purpose: 'reset' | 'verify_set' = 'reset'
+): Promise<{ sent: boolean; delivery: 'sent' | 'logged'; message: string }> {
+  const res = await fetch('/api/auth/email/forgot-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, purpose }),
+  });
+  const json = await readJsonSafe<{ ok?: boolean; data?: any; error?: string }>(res);
+  if (!res.ok || !json.ok) {
+    throw new Error(json?.error || 'Could not send reset code.');
+  }
+  return json.data;
+}
+
+export async function resetEmailPassword(payload: {
+  email: string;
+  code: string;
+  newPassword: string;
+  confirmPassword: string;
+}): Promise<{ token: string; email: string }> {
+  const res = await fetch('/api/auth/email/reset-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const json = await readJsonSafe<{ ok?: boolean; data?: any; error?: string }>(res);
+  if (!res.ok || !json.ok) {
+    throw new Error(json?.error || 'Could not reset password.');
+  }
+  return json.data;
+}
+
+
 export interface PublicLandingJob {
   id: string;
   title: string;
@@ -493,4 +588,49 @@ export async function downloadAdminAllDataExcel(mfaToken: string): Promise<void>
   saveBlobDownload(blob, filename);
 }
 
+export interface GeoSuggestion {
+  id: string;
+  name: string;
+  city: string;
+  region?: string;
+  country: string;
+  displayName: string;
+  kind: 'neighborhood' | 'city' | 'address';
+  lat?: number;
+  lng?: number;
+  source: 'directory' | 'osm';
+}
 
+export async function fetchLocationSuggestions(query: string): Promise<GeoSuggestion[]> {
+  const res = await fetch(`/api/geo/suggest?q=${encodeURIComponent(query.trim())}`, {
+    method: 'GET',
+    credentials: 'include',
+  });
+  const json = await readJsonSafe<{ ok?: boolean; data?: { suggestions?: GeoSuggestion[] } }>(res);
+  if (!res.ok || !json.ok) {
+    return [];
+  }
+  return Array.isArray(json.data?.suggestions) ? json.data!.suggestions! : [];
+}
+
+export async function reverseGeocodeCoords(
+  lat: number,
+  lng: number
+): Promise<{ location: GeoSuggestion | null; nearby: GeoSuggestion[] }> {
+  const res = await fetch(
+    `/api/geo/reverse?lat=${encodeURIComponent(String(lat))}&lng=${encodeURIComponent(String(lng))}`,
+    {
+      method: 'GET',
+      credentials: 'include',
+    }
+  );
+  const json = await readJsonSafe<{
+    ok?: boolean;
+    data?: { location: GeoSuggestion | null; nearby: GeoSuggestion[] };
+    error?: string;
+  }>(res);
+  if (!res.ok || !json.ok || !json.data) {
+    throw new Error(json?.error || 'Could not detect your neighborhood.');
+  }
+  return json.data;
+}

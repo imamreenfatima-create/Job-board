@@ -1,6 +1,9 @@
 import type { Request, Response, NextFunction } from 'express';
 import { adminAuth } from '../lib/firebase-admin.ts';
-import { verifyAdminSessionToken } from '../../server/adminAuth.ts';
+import {
+  verifyAdminSessionToken,
+  verifyUserSessionToken,
+} from '../../server/adminAuth.ts';
 
 export interface AuthUser {
   uid: string;
@@ -36,6 +39,17 @@ export const requireAuth = async (
       uid: adminSession.uid,
       email: adminSession.email,
       name: adminSession.name,
+    };
+    next();
+    return;
+  }
+
+  const userSession = verifyUserSessionToken(token);
+  if (userSession) {
+    req.user = {
+      uid: userSession.uid,
+      email: userSession.email,
+      name: userSession.name,
     };
     next();
     return;

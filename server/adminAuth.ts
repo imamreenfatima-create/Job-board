@@ -244,3 +244,90 @@ export function verifyAdminMfaExportToken(token: string, expectedEmail: string):
   }
 }
 
+export function signUserSessionToken(user: {
+  id: string;
+  uid: string;
+  email: string;
+  name: string;
+}): string {
+  const payload = {
+    typ: 'hireginie_user',
+    sub: user.id,
+    uid: user.uid,
+    email: user.email.trim().toLowerCase(),
+    name: user.name || user.email.split('@')[0] || 'Hireginie User',
+    exp: Date.now() + TOKEN_TTL_MS,
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getSessionSecret())
+    .update(encoded)
+    .digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+export function verifyUserSessionToken(
+  token: string
+): { sub: string; uid: string; email: string; name: string } | null {
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [encoded, sig] = parts;
+  if (!encoded || !sig) return null;
+  try {
+    const expectedSig = crypto
+      .createHmac('sha256', getSessionSecret())
+      .update(encoded)
+      .digest('base64url');
+    const bufA = Buffer.from(sig, 'utf8');
+    const bufB = Buffer.from(expectedSig, 'utf8');
+    if (bufA.length !== bufB.length || !crypto.timingSafeEqual(bufA, bufB)) {
+      return null;
+    }
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as {
+      typ?: string;
+      sub?: string;
+      uid?: string;
+      email?: string;
+      name?: string;
+      exp?: number;
+    };
+    if (
+      parsed?.typ !== 'hireginie_user' ||
+      !parsed.sub ||
+      !parsed.uid ||
+      !parsed.email ||
+      typeof parsed.exp !== 'number' ||
+      parsed.exp < Date.now()
+    ) {
+      return null;
+    }
+    return {
+      sub: parsed.sub,
+      uid: parsed.uid,
+      email: parsed.email.toLowerCase(),
+      name: parsed.name || parsed.email.split('@')[0] || 'Hireginie User',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function hashResetCode(email: string, code: string): string {
+  const normalized = `${email.trim().toLowerCase()}:${code.trim()}`;
+  return crypto
+    .createHmac('sha256', getSessionSecret())
+    .update(normalized)
+    .digest('hex');
+}
+
+export function verifyResetCode(email: string, code: string, storedHash: string): boolean {
+  if (!storedHash || !code.trim()) return false;
+  try {
+    const actual = Buffer.from(hashResetCode(email, code), 'hex');
+    const expected = Buffer.from(storedHash, 'hex');
+    if (actual.length !== expected.length) return false;
+    return crypto.timingSafeEqual(actual, expected);
+  } catch {
+    return false;
+  }
+}

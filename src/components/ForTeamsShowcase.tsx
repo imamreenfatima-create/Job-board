@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ComponentType } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
@@ -12,12 +12,23 @@ import {
 } from 'lucide-react';
 import type { UserRole } from '../types';
 
-const SEEKER_SLIDES = [
+interface SlideItem {
+  id: string;
+  label: string;
+  Visual?: ComponentType;
+  image?: string;
+  imageAlt?: string;
+  caption: string;
+  Icon: typeof Compass;
+  points: readonly string[];
+}
+
+const SEEKER_SLIDES: readonly SlideItem[] = [
   {
     id: 'commute',
     label: 'Short commute',
-    image: '/src/assets/images/for_job_seekers_commute_1797676714568.jpg',
-    alt: 'Professional checking neighborhood roles on a laptop near a metro line',
+    image: '/assets/aistudio/image_675736b9.png',
+    imageAlt: 'Candidate connected to verified nearby profiles, pipeline stages, video interview calendar, and rating summary',
     caption: 'Match jobs 5–40 km away across Walk, Bike, Car & Metro',
     Icon: Compass,
     points: [
@@ -28,8 +39,8 @@ const SEEKER_SLIDES = [
   {
     id: 'profile',
     label: 'Verified profile',
-    image: '/src/assets/images/candidate_resume_review_1797676714248.jpg',
-    alt: 'Minimal sunlit desk with laptop and notebook for resume preparation',
+    image: '/assets/aistudio/image_7f38d279.png',
+    imageAlt: 'One resume turning into a verified profile with trust score 92, auto-filled skills, weekly availability check, and nearby job matches',
     caption: 'Auto-fill skills and confirm weekly availability in one click',
     Icon: FileCheck2,
     points: [
@@ -37,15 +48,15 @@ const SEEKER_SLIDES = [
       'Raise your Trust Score (0–100) with verified documents',
     ],
   },
-] as const;
+];
 
-const TEAM_SLIDES = [
+const TEAM_SLIDES: readonly SlideItem[] = [
   {
     id: 'interviews',
     label: 'Direct interviews',
-    image: '/src/assets/images/for_hiring_teams_collab_1797676715126.jpg',
-    alt: 'Startup hiring team conducting a friendly collaborative interview',
-    caption: 'Screen ready local candidates and book interviews in one flow',
+    image: '/assets/aistudio/image_b95a01f5.png',
+    imageAlt: 'Candidate filters by distance within 5 km, notice period, and travel mode showing matched nearby candidates',
+    caption: 'Screen ready candidates and book interviews in one flow',
     Icon: Users,
     points: [
       'Filter nearby profiles by notice period and LWD',
@@ -54,31 +65,23 @@ const TEAM_SLIDES = [
   },
   {
     id: 'reach',
-    label: 'Local reach',
-    image: '/src/assets/images/local_neighborhood_office_1797676717501.jpg',
-    alt: 'Leafy modern neighborhood office walkway with bicycles and professionals',
+    label: 'Voice & reach',
+    image: '/assets/aistudio/image_a5d6aaeb.png',
+    imageAlt: 'Voice prompt React engineer near metro, hybrid matching three verified nearby candidates with distance and notice period',
     caption: 'Post jobs by voice and attract nearby talent ready to join',
     Icon: MapPin,
     points: [
-      'Dictate full neighborhood job posts hands-free',
+      'Dictate full job posts hands-free with privacy controls',
       'Keep company name or budget private until shortlist',
     ],
   },
-] as const;
+];
 
 interface ShowcaseCardProps {
   id: string;
   eyebrow: string;
   title: string;
-  slides: ReadonlyArray<{
-    id: string;
-    label: string;
-    image: string;
-    alt: string;
-    caption: string;
-    Icon: typeof Compass;
-    points: readonly string[];
-  }>;
+  slides: readonly SlideItem[];
   ctaLabel: string;
   ctaRole: UserRole;
   CtaIcon: typeof Briefcase;
@@ -97,9 +100,9 @@ function InteractiveAudienceCard({
   delay = 0,
 }: ShowcaseCardProps) {
   const [activeIdx, setActiveIdx] = useState(0);
-  const [imgFailed, setImgFailed] = useState<Record<string, boolean>>({});
   const current = slides[activeIdx];
   const SlideIcon = current.Icon;
+  const ActiveVisual = current.Visual;
 
   return (
     <motion.div
@@ -109,98 +112,69 @@ function InteractiveAudienceCard({
       transition={{ duration: 0.35, delay, ease: [0.16, 1, 0.3, 1] }}
       className="group rounded-[16px] border border-[var(--hg-border)] bg-[var(--hg-surface)] overflow-hidden flex flex-col justify-between shadow-sm hover:shadow-float hover:border-[var(--hg-accent)]/45 transition-all duration-200"
     >
-      {/* Top interactive visual stage + visible dual photo switcher */}
+      {/* Top interactive visual stage + clean 2-tab switcher */}
       <div className="p-4 sm:p-5 pb-0 space-y-3">
-        <div className="relative aspect-[16/9] w-full overflow-hidden rounded-[12px] bg-[var(--hg-muted)] border border-[var(--hg-border)]">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={current.id}
-              initial={{ opacity: 0, scale: 1.03 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.99 }}
-              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-              className="w-full h-full relative"
-            >
-              {!imgFailed[current.id] ? (
-                <img
-                  src={current.image}
-                  alt={current.alt}
-                  referrerPolicy="no-referrer"
-                  onError={() =>
-                    setImgFailed((prev) => ({ ...prev, [current.id]: true }))
-                  }
-                  className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                />
-              ) : (
-                <div className="w-full h-full bg-gradient-to-br from-[var(--hg-accent-soft)] to-[var(--hg-muted)] flex flex-col items-center justify-center p-6 text-center">
-                  <SlideIcon className="w-9 h-9 text-[var(--hg-accent)] mb-2" />
-                  <p className="text-sm font-semibold text-[var(--hg-fg)]">
-                    {current.label}
-                  </p>
-                </div>
-              )}
-
-              {/* Subtle contrast scrim for crisp caption legibility */}
-              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent px-4 py-3 flex items-center gap-2 text-white">
-                <SlideIcon className="w-3.5 h-3.5 shrink-0 opacity-90" />
-                <p className="text-xs font-medium leading-snug truncate">
-                  {current.caption}
-                </p>
-              </div>
-            </motion.div>
-          </AnimatePresence>
-        </div>
-
-        {/* Interactive 2-photo thumbnail & tab strip (keeps all 4 photos visible and clickable) */}
-        <div className="grid grid-cols-2 gap-2.5">
+        <div
+          role="tablist"
+          aria-label={eyebrow}
+          className="inline-flex w-full p-1 rounded-[10px] bg-[var(--hg-muted)] gap-1"
+        >
           {slides.map((slide, idx) => {
             const active = idx === activeIdx;
-            const ThumbIcon = slide.Icon;
+            const TabIcon = slide.Icon;
             return (
               <button
                 key={slide.id}
+                role="tab"
+                aria-selected={active}
                 type="button"
                 onClick={() => setActiveIdx(idx)}
-                className={`flex items-center gap-2.5 p-2 rounded-[10px] border text-left transition-all cursor-pointer ${
+                className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[7px] text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
                   active
-                    ? 'border-[var(--hg-accent)]/50 bg-[var(--hg-accent-soft)] shadow-sm'
-                    : 'border-[var(--hg-border)] bg-[var(--hg-bg)]/70 hover:border-[var(--hg-accent)]/35'
+                    ? 'bg-[var(--hg-surface)] text-[var(--hg-accent)] shadow-sm'
+                    : 'text-[var(--hg-muted-fg)] hover:text-[var(--hg-fg)]'
                 }`}
               >
-                <div className="w-12 h-9 rounded-[6px] overflow-hidden shrink-0 bg-[var(--hg-muted)] border border-[var(--hg-border)]">
-                  {!imgFailed[slide.id] ? (
-                    <img
-                      src={slide.image}
-                      alt={slide.alt}
-                      referrerPolicy="no-referrer"
-                      onError={() =>
-                        setImgFailed((prev) => ({ ...prev, [slide.id]: true }))
-                      }
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <ThumbIcon className="w-3.5 h-3.5 text-[var(--hg-accent)]" />
-                    </div>
-                  )}
-                </div>
-                <span
-                  className={`text-xs font-semibold truncate ${
-                    active ? 'text-[var(--hg-accent)]' : 'text-[var(--hg-fg)]/80'
-                  }`}
-                >
-                  {slide.label}
-                </span>
+                <TabIcon className="w-3.5 h-3.5 shrink-0" />
+                <span>{slide.label}</span>
               </button>
             );
           })}
         </div>
+
+        <div className="relative aspect-[16/9] w-full overflow-hidden rounded-[12px] border border-[var(--hg-border)] bg-[var(--hg-bg)]">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={current.id}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+              className="w-full h-full"
+            >
+              {current.image ? (
+                <img
+                  src={current.image}
+                  alt={current.imageAlt ?? current.caption}
+                  className="w-full h-full object-cover block"
+                />
+              ) : ActiveVisual ? (
+                <ActiveVisual />
+              ) : null}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+
+        <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--hg-muted-fg)] px-0.5">
+          <SlideIcon className="w-3.5 h-3.5 text-[var(--hg-accent)] shrink-0" />
+          <span>{current.caption}</span>
+        </p>
       </div>
 
       {/* Content + animated highlights + CTA */}
-      <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
+      <div className="p-5 sm:p-6 pt-4 flex-1 flex flex-col justify-between gap-5">
         <div className="space-y-3">
-          <p className="font-mono-tabular text-[11px] uppercase tracking-widest font-semibold text-[var(--hg-accent)]">
+          <p className="font-mono-tabular text-[11px] tracking-[0.14em] font-semibold text-[var(--hg-accent)]">
             {eyebrow}
           </p>
           <h3 className="font-serif-display text-2xl font-semibold text-[var(--hg-fg)] leading-snug">
@@ -264,9 +238,9 @@ export function ForTeamsShowcase({
         <InteractiveAudienceCard
           id="teams"
           eyebrow="For Hiring Teams"
-          title="Reach verified local talent faster"
+          title="Reach verified talent faster"
           slides={TEAM_SLIDES}
-          ctaLabel="Hire Local Talent"
+          ctaLabel="Hire Talent"
           ctaRole="recruiter"
           CtaIcon={Mic}
           onOpenSignIn={onOpenSignIn}
